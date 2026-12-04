@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "tsx tests/booking-logic.test.mts && tsx tests/race-condition.test.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -19,6 +20,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }
