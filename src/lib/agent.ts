@@ -65,11 +65,15 @@ export type AgentInput = {
 
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
+export type ToolCallTrace = { name: string; input: Record<string, unknown>; output: unknown };
+
 export type AgentResult = {
   reply: string;
   bookings: Booking[];
   events: AgentEvent[];
   usage: Usage;
+  /** Every tool call the model made this turn, in order (used by evals and debugging). */
+  toolCalls: ToolCallTrace[];
 };
 
 let client: Anthropic | null = null;
@@ -91,6 +95,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
 
   const messages: Anthropic.MessageParam[] = input.history.map((m) => ({ role: m.role, content: m.text }));
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const toolCalls: ToolCallTrace[] = [];
 
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: STATIC_PROMPT, cache_control: { type: "ephemeral" } },
@@ -124,6 +129,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
         bookings: ctx.bookings,
         events: ctx.events,
         usage,
+        toolCalls,
       };
     }
 
@@ -131,14 +137,16 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const tu of toolUses) {
       // Sequential on purpose: a booking made by one tool call must be visible to the next.
-      const out = await executeTool(tu.name, (tu.input ?? {}) as Record<string, unknown>, ctx);
+      const toolInput = (tu.input ?? {}) as Record<string, unknown>;
+      const out = await executeTool(tu.name, toolInput, ctx);
+      toolCalls.push({ name: tu.name, input: toolInput, output: out });
       results.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(out) });
     }
     messages.push({ role: "user", content: results });
   }
 
   // Unreachable, but keeps TypeScript happy.
-  return { reply: "Sorry, something went wrong.", bookings: ctx.bookings, events: ctx.events, usage };
+  return { reply: "Sorry, something went wrong.", bookings: ctx.bookings, events: ctx.events, usage, toolCalls };
 }
 
 export function costInr(u: Usage): number {
