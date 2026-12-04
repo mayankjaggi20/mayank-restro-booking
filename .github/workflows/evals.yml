@@ -1,0 +1,50 @@
+name: Agent evals
+
+# Runs the eval set against the real agent (Claude API) and commits the traces to evals/results/.
+# Trigger: Actions tab → "Agent evals" → Run workflow, or push a change to evals/RUN.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Optional comma-separated case ids (e.g. BK-001,BK-010). Empty = all."
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths: ["evals/RUN"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          if [ -n "$ONLY" ]; then npx tsx evals/run-evals.mts --only "$ONLY"; else npx tsx evals/run-evals.mts; fi
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add evals/results/latest.json
+          git commit -m "evals: results $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" || echo "No changes"
+          git pull --rebase origin main && git push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results/latest.json

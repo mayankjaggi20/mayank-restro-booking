@@ -163,8 +163,13 @@ It exits with code 1 and lists every problem it finds.
 
 ## Harness in this repo
 
-- `POST /api/eval` (src/app/api/eval/route.ts) replays one case against the real agent with a **fixed clock** (`now`)
-  and **in-memory seeded bookings**. It never touches the database or the public spend budget, and returns every
-  user turn, the agent's reply, the exact tool calls (name, input, output), the final bookings and the cost.
-- It's protected by a secret `x-eval-token` header; only the token's SHA-256 is in the code (404 without it).
-- Results are recorded back into `little-lantern-evals.csv` (result columns) with full traces in `results/`.
+- `evals/run-evals.mts` replays every case against the real agent (`runAgent`) with a **fixed clock** (`now_ist`)
+  and **in-memory seeded bookings**. It never touches the database or the public spend budget. For each case it
+  records every user turn, the agent's reply, the exact tool calls (name, input, output), the final bookings,
+  the cost in INR, and automatic invariant checks (no double-booking, no prices, no internal tool names in replies).
+- Runs in **GitHub Actions** (`.github/workflows/evals.yml`) using the `ANTHROPIC_API_KEY` repository secret:
+  Actions tab → "Agent evals" → Run workflow (optionally only some case ids). Traces are committed to
+  `evals/results/latest.json`.
+- Local run: `ANTHROPIC_API_KEY=... npx tsx evals/run-evals.mts [--only BK-001,BK-010]`.
+- `evals/cases.json` is generated from the CSV (id, now, seed bookings, turns).
+- Grades (PASS/FAIL + reason) are recorded back into `little-lantern-evals.csv`.
