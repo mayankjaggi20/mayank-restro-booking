@@ -85,8 +85,7 @@ export default function About() {
           <p className="about-eyebrow">About this project</p>
           <h1>A WhatsApp-style AI host that books tables, and never double-books one.</h1>
           <p className="about-lead">
-            A portfolio project by Mayank Jaggi, Product Manager. Designed and built end to end with Claude as a coding
-            partner.
+            A portfolio project by Mayank Jaggi, Product Manager.
           </p>
         </header>
 
