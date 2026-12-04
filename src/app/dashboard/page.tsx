@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RESTAURANT } from "@/config/restaurant";
 import { seatingTimes, freeTables } from "@/lib/availability";
-import { store, useStore } from "@/lib/store";
 import { WhatsAppText, clock } from "@/lib/format";
 import { addDays, formatDate, formatTime, fromMinutes, todayLocal, toMinutes } from "@/lib/time";
-import type { Booking, Conversation } from "@/lib/types";
+import type { Booking, ChatMessage, DashboardData } from "@/lib/types";
 
 const SLOT = RESTAURANT.slotMinutes;
 const SPAN = RESTAURANT.bookingDurationMinutes / SLOT;
+const POLL_MS = 4000;
 
 // Grid columns run from first seating until the last booking would end (e.g. 19:00 → 23:00).
 function gridTimes(): string[] {
@@ -20,90 +20,86 @@ function gridTimes(): string[] {
   return out;
 }
 
-const SAMPLE_GUESTS = [
-  { name: "Ananya Rao", phone: "9876500011", partySize: 2, time: "19:00", notes: "Anniversary" },
-  { name: "Kabir Mehta", phone: "9876500022", partySize: 4, time: "19:30" },
-  { name: "Priya & friends", phone: "9876500033", partySize: 6, time: "20:00", notes: "One vegan guest" },
-  { name: "Rohan Iyer", phone: "9876500044", partySize: 2, time: "20:30" },
-];
-
 export default function Dashboard() {
-  const bookings = useStore<Booking[]>(store.getBookings, []);
-  const conversations = useStore<Conversation[]>(store.getConversations, []);
   const [date, setDate] = useState("");
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [openConv, setOpenConv] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<ChatMessage[] | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const seen = useRef<Set<string> | null>(null);
 
   useEffect(() => setDate(todayLocal()), []);
 
-  // Highlight bookings that arrive live (not the ones already there when the page opened)
-  const [seen, setSeen] = useState<Set<string> | null>(null);
-  const mountedAt = useRef(Date.now());
+  const load = useCallback(async () => {
+    if (!date) return;
+    try {
+      const res = await fetch(`/api/dashboard?date=${date}`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Couldn't load");
+      const next = json as DashboardData;
+      if (next.date !== date) return; // stale response after switching days
+
+      // Highlight bookings that arrive while the page is open
+      const ids = new Set(next.bookings.map((b) => b.id));
+      if (seen.current) {
+        const fresh = next.bookings.find((b) => !seen.current!.has(b.id));
+        if (fresh) {
+          setFlash(fresh.id);
+          setTimeout(() => setFlash(null), 4000);
+        }
+      }
+      seen.current = ids;
+      setData(next);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [date]);
+
+  // Poll for live updates
   useEffect(() => {
-    if (seen === null || Date.now() - mountedAt.current < 1500) {
-      setSeen(new Set(bookings.map((b) => b.id)));
+    seen.current = null;
+    setData(null);
+    load();
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [load]);
+
+  // Load the open transcript (and keep it fresh)
+  useEffect(() => {
+    if (!openConv) {
+      setTranscript(null);
       return;
     }
-    const fresh = bookings.find((b) => !seen.has(b.id));
-    if (fresh) {
-      setFlash(fresh.id);
-      setSeen(new Set(bookings.map((b) => b.id)));
-      const t = setTimeout(() => setFlash(null), 4000);
-      return () => clearTimeout(t);
-    }
-  }, [bookings, seen]);
+    let alive = true;
+    const get = () =>
+      fetch(`/api/conversations/${openConv}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j) => alive && setTranscript(j.messages ?? []))
+        .catch(() => {});
+    get();
+    const t = setInterval(get, POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [openConv]);
 
-  const day = useMemo(
-    () => bookings.filter((b) => b.date === date).sort((a, b) => a.time.localeCompare(b.time)),
-    [bookings, date],
-  );
+  async function cancel(b: Booking) {
+    if (!window.confirm(`Cancel ${b.ref} for ${b.name}?`)) return;
+    const res = await fetch(`/api/bookings/${b.id}/cancel`, { method: "POST" });
+    if (!res.ok) window.alert((await res.json()).error ?? "Couldn't cancel");
+    load();
+  }
+
+  const day = data?.bookings ?? [];
+  const conversations = data?.conversations ?? [];
   const confirmed = day.filter((b) => b.status === "confirmed");
   const covers = confirmed.reduce((s, b) => s + b.partySize, 0);
-  const freeAtPeak = date ? freeTables(bookings, date, "20:00").length : RESTAURANT.tables.length;
-  const openSeatings = date
-    ? seatingTimes().filter((t) => freeTables(bookings, date, t).length > 0).length
-    : seatingTimes().length;
-
+  const freeAtPeak = date ? freeTables(day, date, "20:00").length : RESTAURANT.tables.length;
+  const openSeatings = date ? seatingTimes().filter((t) => freeTables(day, date, t).length > 0).length : seatingTimes().length;
   const times = gridTimes();
-  const active = conversations.find((c) => c.id === openConv) ?? null;
-
-  function cancel(b: Booking) {
-    if (!window.confirm(`Cancel ${b.ref} for ${b.name}?`)) return;
-    store.setBookings(store.getBookings().map((x) => (x.id === b.id ? { ...x, status: "cancelled" } : x)));
-  }
-
-  function loadSamples() {
-    const current = store.getBookings();
-    const added: Booking[] = [];
-    for (const g of SAMPLE_GUESTS) {
-      const all = [...current, ...added];
-      const table = RESTAURANT.tables
-        .filter((t) => t.seats >= g.partySize)
-        .sort((a, b) => a.seats - b.seats)
-        .find((t) => freeTables(all, date, g.time).some((f) => f.id === t.id));
-      if (!table) continue;
-      added.push({
-        id: crypto.randomUUID(),
-        ref: `LL-${Math.floor(1000 + Math.random() * 9000)}`,
-        name: g.name,
-        phone: g.phone,
-        partySize: g.partySize,
-        date,
-        time: g.time,
-        tableId: table.id,
-        notes: g.notes,
-        status: "confirmed",
-        channel: "web",
-        conversationId: "sample",
-        createdAt: new Date().toISOString(),
-      });
-    }
-    store.setBookings([...current, ...added]);
-  }
-
-  function reset() {
-    if (window.confirm("Clear all demo bookings and chats stored in this browser?")) store.resetDemo();
-  }
 
   return (
     <div className="dash">
@@ -116,39 +112,33 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="dash-header-actions">
+          <span className={`live-dot ${error ? "off" : ""}`}>{error ? "Offline" : "Live"}</span>
           <Link href="/chat" target="_blank" className="btn btn-green btn-sm">
             Open guest chat ↗
           </Link>
         </div>
       </header>
 
-      <div className="dash-banner">
-        Demo mode: bookings and chats are saved in this browser. Open the guest chat in another tab and they&apos;ll appear here live.
-      </div>
+      {error && <div className="dash-banner error">Couldn&apos;t reach the database: {error}</div>}
 
       <section className="dash-toolbar">
         <button className="btn btn-ghost btn-sm" onClick={() => setDate(addDays(date, -1))} disabled={!date || date <= todayLocal()}>
           ‹
         </button>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="dash-date" />
+        <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="dash-date" />
         <button className="btn btn-ghost btn-sm" onClick={() => setDate(addDays(date, 1))} disabled={!date}>
           ›
         </button>
         <span className="dash-date-label">{date && (date === todayLocal() ? `Today · ${formatDate(date)}` : formatDate(date))}</span>
         <div className="dash-spacer" />
-        <button className="btn btn-ghost btn-sm" onClick={loadSamples} disabled={!date}>
-          + Sample bookings
-        </button>
-        <button className="btn btn-ghost btn-sm danger" onClick={reset}>
-          Reset demo
-        </button>
+        <span className="dash-hint">Phone numbers are masked on this public demo</span>
       </section>
 
       <section className="dash-stats">
-        <Stat label="Bookings" value={confirmed.length} />
-        <Stat label="Covers" value={covers} />
-        <Stat label="Tables free at 8 PM" value={`${freeAtPeak}/${RESTAURANT.tables.length}`} />
-        <Stat label="Seatings with space" value={`${openSeatings}/${seatingTimes().length}`} />
+        <Stat label="Bookings" value={data ? confirmed.length : "–"} />
+        <Stat label="Covers" value={data ? covers : "–"} />
+        <Stat label="Tables free at 8 PM" value={data ? `${freeAtPeak}/${RESTAURANT.tables.length}` : "–"} />
+        <Stat label="Seatings with space" value={data ? `${openSeatings}/${seatingTimes().length}` : "–"} />
       </section>
 
       <section className="panel">
@@ -184,14 +174,16 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="floor-legend">
-          <span className="dot web" /> Web chat <span className="dot whatsapp" /> WhatsApp (Phase 3)
+          <span className="dot web" /> Web chat <span className="dot whatsapp" /> WhatsApp (coming soon)
         </div>
       </section>
 
       <div className="dash-cols">
         <section className="panel">
           <h2>Bookings · {date && formatDate(date)}</h2>
-          {day.length === 0 ? (
+          {!data ? (
+            <p className="empty">Loading…</p>
+          ) : day.length === 0 ? (
             <p className="empty">No bookings yet for this day.</p>
           ) : (
             <ul className="booking-list">
@@ -224,39 +216,41 @@ export default function Dashboard() {
 
         <section className="panel">
           <h2>Conversations</h2>
-          {conversations.length === 0 ? (
+          {!data ? (
+            <p className="empty">Loading…</p>
+          ) : conversations.length === 0 ? (
             <p className="empty">Guest chats will appear here.</p>
           ) : (
             <ul className="conv-list">
-              {conversations.map((c) => {
-                const last = c.messages[c.messages.length - 1];
-                const made = bookings.filter((b) => b.conversationId === c.id && b.status === "confirmed").length;
-                return (
-                  <li key={c.id} className={openConv === c.id ? "active" : ""} onClick={() => setOpenConv(openConv === c.id ? null : c.id)}>
-                    <div className="conv-top">
-                      <span className={`badge ${c.channel}`}>{c.channel === "web" ? "🌐 Web" : "🟢 WhatsApp"}</span>
-                      <span className="conv-time">{clock(c.updatedAt)}</span>
-                    </div>
-                    <div className="conv-last">
-                      {last?.role === "assistant" ? "🏮 " : ""}
-                      {last?.text.replace(/[*_~]/g, "").replace(/\n+/g, " ").slice(0, 90)}
-                    </div>
-                    {made > 0 && <div className="conv-made">✅ {made} booking{made > 1 ? "s" : ""}</div>}
-                  </li>
-                );
-              })}
+              {conversations.map((c) => (
+                <li key={c.id} className={openConv === c.id ? "active" : ""} onClick={() => setOpenConv(openConv === c.id ? null : c.id)}>
+                  <div className="conv-top">
+                    <span className={`badge ${c.channel}`}>{c.channel === "web" ? "🌐 Web" : "🟢 WhatsApp"}</span>
+                    <span className="conv-time">{clock(c.updatedAt)}</span>
+                  </div>
+                  <div className="conv-last">
+                    {c.lastMessage?.role === "assistant" ? "🏮 " : ""}
+                    {c.lastMessage?.text.replace(/[*_~]/g, "").replace(/\n+/g, " ").slice(0, 90)}
+                  </div>
+                  {c.bookings > 0 && <div className="conv-made">✅ {c.bookings} booking{c.bookings > 1 ? "s" : ""}</div>}
+                </li>
+              ))}
             </ul>
           )}
-          {active && (
+          {openConv && (
             <div className="transcript">
-              {active.messages.map((m) => (
-                <div key={m.id} className={`wa-row ${m.role === "user" ? "out" : "in"}`}>
-                  <div className={`wa-bubble ${m.role === "user" ? "out" : "in"}`}>
-                    <WhatsAppText text={m.text} />
-                    <span className="wa-meta">{clock(m.at)}</span>
+              {!transcript ? (
+                <p className="empty">Loading…</p>
+              ) : (
+                transcript.map((m) => (
+                  <div key={m.id} className={`wa-row ${m.role === "user" ? "out" : "in"}`}>
+                    <div className={`wa-bubble ${m.role === "user" ? "out" : "in"}`}>
+                      <WhatsAppText text={m.text} />
+                      <span className="wa-meta">{clock(m.at)}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           )}
         </section>

@@ -25,12 +25,13 @@ export default function Home() {
         </div>
 
         <p className="home-tip">
-          Tip: open the chat and the dashboard side by side in the same browser and watch bookings arrive live.
+          Tip: open the chat on your phone and the dashboard on your laptop, and watch bookings arrive live.
         </p>
 
         <div className="home-stack">
           <span>Claude Haiku 5.5 with tool use</span>
           <span>Next.js</span>
+          <span>Supabase (Postgres)</span>
           <span>Vercel</span>
           <span>WhatsApp channel: coming soon</span>
         </div>

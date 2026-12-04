@@ -1,42 +1,33 @@
 // Spend + abuse guards.
-//
-// Phase 1 (no database): counters live in server memory. Vercel reuses warm instances, so this
-// catches most abuse, but a cold start resets the counters. The Anthropic Console monthly spend
-// limit is the hard cap. Phase 2 moves these counters into Supabase so they're exact.
+// Budget: exact, from the usage_log table (every Claude call is logged with its cost in INR).
+// Rate limit: per visitor IP, in server memory (best effort on serverless; the budget is the real cap).
+import "server-only";
 import { LIMITS } from "@/config/limits";
+import { RESTAURANT } from "@/config/restaurant";
+import { spendSince } from "./db";
 import { todayLocal, weekStart } from "./time";
 
-type Spend = { day: string; dayInr: number; week: string; weekInr: number };
-const spend: Spend = { day: "", dayInr: 0, week: "", weekInr: 0 };
-
-function roll(now: Date) {
-  const day = todayLocal(now);
-  const week = weekStart(day);
-  if (spend.day !== day) {
-    spend.day = day;
-    spend.dayInr = 0;
-  }
-  if (spend.week !== week) {
-    spend.week = week;
-    spend.weekInr = 0;
-  }
+/** Midnight at the restaurant on `date`, as a real instant (handles the timezone offset). */
+function localMidnight(date: string): Date {
+  const probe = new Date(`${date}T12:00:00Z`);
+  const offset =
+    new Intl.DateTimeFormat("en-US", { timeZone: RESTAURANT.timezone, timeZoneName: "longOffset" })
+      .formatToParts(probe)
+      .find((p) => p.type === "timeZoneName")
+      ?.value.replace("GMT", "") || "+00:00";
+  return new Date(`${date}T00:00:00${offset === "" ? "+00:00" : offset}`);
 }
 
-export function budgetStatus(now = new Date()) {
-  roll(now);
+export async function budgetStatus(now = new Date()) {
+  const today = todayLocal(now);
+  const [dayInr, weekInr] = await Promise.all([spendSince(localMidnight(today)), spendSince(localMidnight(weekStart(today)))]);
   return {
-    dayInr: spend.dayInr,
-    weekInr: spend.weekInr,
+    dayInr,
+    weekInr,
     dailyBudgetInr: LIMITS.dailyBudgetInr,
     weeklyBudgetInr: LIMITS.weeklyBudgetInr,
-    blocked: spend.dayInr >= LIMITS.dailyBudgetInr || spend.weekInr >= LIMITS.weeklyBudgetInr,
+    blocked: dayInr >= LIMITS.dailyBudgetInr || weekInr >= LIMITS.weeklyBudgetInr,
   };
-}
-
-export function recordSpend(inr: number, now = new Date()) {
-  roll(now);
-  spend.dayInr += inr;
-  spend.weekInr += inr;
 }
 
 const hits = new Map<string, number[]>();

@@ -23,25 +23,30 @@ export type ChatMessage = {
   at: string; // ISO
 };
 
-export type Conversation = {
-  id: string;
-  channel: Channel;
-  startedAt: string;
-  updatedAt: string;
-  messages: ChatMessage[];
-};
-
 export type AgentEvent =
   | { type: "booking_created"; booking: Booking }
   | { type: "booking_cancelled"; booking: Booking };
 
+/** Web chat → /api/chat. The server keeps the history; the client only sends the new message. */
 export type ChatRequest = {
   conversationId: string;
-  messages: { role: "user" | "assistant"; text: string }[];
-  bookings: Booking[];
-  accessCode?: string;
+  message: string;
 };
 
 export type ChatResponse =
-  | { ok: true; reply: string; bookings: Booking[]; events: AgentEvent[]; costInr: number }
+  | { ok: true; reply: string; bookingRefs: string[] }
   | { ok: false; error: string; code: string };
+
+export type ConversationSummary = {
+  id: string;
+  channel: Channel;
+  updatedAt: string;
+  lastMessage: { role: "user" | "assistant"; text: string } | null;
+  bookings: number;
+};
+
+export type DashboardData = {
+  date: string;
+  bookings: Booking[]; // phone numbers masked
+  conversations: ConversationSummary[];
+};

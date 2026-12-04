@@ -59,12 +59,19 @@ export const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
+export type BookingStore = {
+  insert: (b: Booking) => Promise<{ ok: true; booking: Booking } | { ok: false; reason: "conflict" | "duplicate_ref" }>;
+  cancel: (id: string) => Promise<Booking | null>;
+};
+
 export type ToolContext = {
   bookings: Booking[];
   conversationId: string;
   channel: Channel;
   now: Date;
   events: AgentEvent[];
+  /** Where bookings are saved. Omitted in tests (in-memory only). */
+  store?: BookingStore;
 };
 
 type Input = Record<string, unknown>;
@@ -107,7 +114,7 @@ function describe(b: Booking) {
   };
 }
 
-export function executeTool(name: string, input: Input, ctx: ToolContext): unknown {
+export async function executeTool(name: string, input: Input, ctx: ToolContext): Promise<unknown> {
   switch (name) {
     case "check_availability": {
       const { date, party_size, time } = input;
@@ -157,30 +164,46 @@ export function executeTool(name: string, input: Input, ctx: ToolContext): unkno
       if (pErr) return { error: pErr };
       if (!bookableTimes(date, ctx.now).includes(time)) return { error: "That is not a bookable seating time." };
 
-      const table = pickTable(ctx.bookings, date, time, party_size as number);
-      if (!table) {
-        const free = availableTimes(ctx.bookings, date, party_size as number, ctx.now);
-        return { error: "No table free at that time.", suggestions: nearestAlternatives(free, time).map(formatTime) };
-      }
+      // Try tables smallest-first. If the database says a table was just taken (race with another
+      // guest), mark it busy locally and try the next one.
+      for (let attempt = 0; attempt < RESTAURANT.tables.length + 2; attempt++) {
+        const table = pickTable(ctx.bookings, date, time, party_size as number);
+        if (!table) {
+          const free = availableTimes(ctx.bookings, date, party_size as number, ctx.now);
+          return { error: "No table free at that time.", suggestions: nearestAlternatives(free, time).map(formatTime) };
+        }
 
-      const booking: Booking = {
-        id: crypto.randomUUID(),
-        ref: newRef(ctx.bookings),
-        name: guest.trim().slice(0, 60),
-        phone: String(phone).trim().slice(0, 20),
-        partySize: party_size as number,
-        date,
-        time,
-        tableId: table.id,
-        notes: typeof notes === "string" && notes.trim() ? notes.trim().slice(0, 200) : undefined,
-        status: "confirmed",
-        channel: ctx.channel,
-        conversationId: ctx.conversationId,
-        createdAt: new Date().toISOString(),
-      };
-      ctx.bookings.push(booking);
-      ctx.events.push({ type: "booking_created", booking });
-      return { success: true, booking: describe(booking) };
+        let booking: Booking = {
+          id: crypto.randomUUID(),
+          ref: newRef(ctx.bookings),
+          name: guest.trim().slice(0, 60),
+          phone: String(phone).trim().slice(0, 20),
+          partySize: party_size as number,
+          date,
+          time,
+          tableId: table.id,
+          notes: typeof notes === "string" && notes.trim() ? notes.trim().slice(0, 200) : undefined,
+          status: "confirmed",
+          channel: ctx.channel,
+          conversationId: ctx.conversationId,
+          createdAt: new Date().toISOString(),
+        };
+
+        if (ctx.store) {
+          const res = await ctx.store.insert(booking);
+          if (!res.ok) {
+            // Placeholder so pickTable skips this table (conflict) or the ref (duplicate) next round
+            ctx.bookings.push({ ...booking, id: `blocked-${attempt}`, status: res.reason === "conflict" ? "confirmed" : "cancelled" });
+            continue;
+          }
+          booking = res.booking;
+        }
+
+        ctx.bookings.push(booking);
+        ctx.events.push({ type: "booking_created", booking });
+        return { success: true, booking: describe(booking) };
+      }
+      return { error: "Couldn't save the booking. Please try again." };
     }
 
     case "find_bookings": {
@@ -199,6 +222,10 @@ export function executeTool(name: string, input: Input, ctx: ToolContext): unkno
       const b = ctx.bookings.find((x) => x.ref.toUpperCase() === String(ref ?? "").trim().toUpperCase());
       if (!b || !samePhone(b.phone, String(phone))) return { error: "No booking found with that reference and phone number." };
       if (b.status === "cancelled") return { error: "That booking is already cancelled." };
+      if (ctx.store) {
+        const saved = await ctx.store.cancel(b.id);
+        if (!saved) return { error: "That booking is already cancelled." };
+      }
       b.status = "cancelled";
       ctx.events.push({ type: "booking_cancelled", booking: { ...b } });
       return { success: true, cancelled: describe(b) };

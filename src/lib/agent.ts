@@ -2,7 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { LIMITS } from "@/config/limits";
 import { MAX_PARTY_SIZE, RESTAURANT } from "@/config/restaurant";
-import { executeTool, TOOLS, type ToolContext } from "./tools";
+import { executeTool, TOOLS, type BookingStore, type ToolContext } from "./tools";
 import type { AgentEvent, Booking, Channel } from "./types";
 import { addDays, formatTime, todayLocal, weekdayName, nowMinutesLocal, fromMinutes } from "./time";
 
@@ -59,6 +59,7 @@ export type AgentInput = {
   bookings: Booking[];
   conversationId: string;
   channel: Channel;
+  store?: BookingStore;
   now?: Date;
 };
 
@@ -85,6 +86,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     channel: input.channel,
     now,
     events: [],
+    store: input.store,
   };
 
   const messages: Anthropic.MessageParam[] = input.history.map((m) => ({ role: m.role, content: m.text }));
@@ -126,14 +128,13 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     }
 
     messages.push({ role: "assistant", content: res.content });
-    messages.push({
-      role: "user",
-      content: toolUses.map((tu) => ({
-        type: "tool_result" as const,
-        tool_use_id: tu.id,
-        content: JSON.stringify(executeTool(tu.name, (tu.input ?? {}) as Record<string, unknown>, ctx)),
-      })),
-    });
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const tu of toolUses) {
+      // Sequential on purpose: a booking made by one tool call must be visible to the next.
+      const out = await executeTool(tu.name, (tu.input ?? {}) as Record<string, unknown>, ctx);
+      results.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(out) });
+    }
+    messages.push({ role: "user", content: results });
   }
 
   // Unreachable, but keeps TypeScript happy.

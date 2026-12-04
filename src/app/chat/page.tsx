@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { RESTAURANT } from "@/config/restaurant";
 import { LIMITS } from "@/config/limits";
-import { store } from "@/lib/store";
 import { WhatsAppText, clock } from "@/lib/format";
-import type { AgentEvent, Booking, ChatMessage, ChatResponse, Conversation } from "@/lib/types";
+import type { ChatMessage, ChatResponse } from "@/lib/types";
 
+// The server stores the real conversation; this tab keeps a copy so a refresh doesn't wipe the screen.
 const ACTIVE_KEY = "ll.activeChat";
+const msgsKey = (id: string) => `ll.chat.${id}`;
 
 const QUICK_REPLIES = ["Book a table for 2 tonight", "Any tables this Saturday at 8?", "What's on the menu?", "Cancel my booking"];
 
@@ -21,102 +22,87 @@ function welcome(): ChatMessage {
   };
 }
 
-function newConversation(): Conversation {
-  const now = new Date().toISOString();
-  return { id: crypto.randomUUID(), channel: "web", startedAt: now, updatedAt: now, messages: [welcome()] };
-}
-
-function applyEvents(current: Booking[], events: AgentEvent[]): Booking[] {
-  const next = [...current];
-  for (const e of events) {
-    const i = next.findIndex((b) => b.id === e.booking.id);
-    if (i >= 0) next[i] = e.booking;
-    else next.push(e.booking);
+function loadLocal(id: string): ChatMessage[] | null {
+  try {
+    const raw = sessionStorage.getItem(msgsKey(id));
+    return raw ? (JSON.parse(raw) as ChatMessage[]) : null;
+  } catch {
+    return null;
   }
-  return next;
 }
 
-type Notice = { id: string; text: string };
+function saveLocal(id: string, msgs: ChatMessage[]) {
+  try {
+    sessionStorage.setItem(msgsKey(id), JSON.stringify(msgs));
+  } catch {
+    /* ignore */
+  }
+}
 
 export default function ChatPage() {
-  const [conv, setConv] = useState<Conversation | null>(null);
+  const [convId, setConvId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [needCode, setNeedCode] = useState(false);
-  const [codeInput, setCodeInput] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Load (or start) the conversation for this tab
   useEffect(() => {
-    const activeId = sessionStorage.getItem(ACTIVE_KEY);
-    const existing = activeId ? store.getConversations().find((c) => c.id === activeId) : undefined;
-    const c = existing ?? newConversation();
-    sessionStorage.setItem(ACTIVE_KEY, c.id);
-    setConv(c);
+    let id = sessionStorage.getItem(ACTIVE_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      sessionStorage.setItem(ACTIVE_KEY, id);
+    }
+    setConvId(id);
+    setMessages(loadLocal(id) ?? [welcome()]);
 
     fetch("/api/status")
       .then((r) => r.json())
       .then((s) => {
-        if (s.accessCodeRequired && !store.getAccessCode()) setNeedCode(true);
-        if (!s.keyConfigured) setNotice({ id: "key", text: "Setup needed: add ANTHROPIC_API_KEY in Vercel → Settings → Environment Variables, then redeploy." });
+        if (!s.keyConfigured || !s.dbConfigured) setNotice("This demo is being set up. Please check back in a few minutes.");
       })
       .catch(() => {});
   }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [conv?.messages.length, sending, notice]);
+  }, [messages.length, sending, notice]);
 
-  function persist(c: Conversation) {
-    setConv(c);
-    // Only save to the dashboard once the guest has said something
-    if (c.messages.some((m) => m.role === "user")) store.saveConversation(c);
+  function update(next: ChatMessage[]) {
+    setMessages(next);
+    if (convId) saveLocal(convId, next);
   }
 
   async function send(text: string) {
     const trimmed = text.trim();
-    if (!conv || !trimmed || sending) return;
+    if (!convId || !trimmed || sending) return;
     if (trimmed.length > LIMITS.maxUserMessageChars) {
-      setNotice({ id: crypto.randomUUID(), text: `Please keep messages under ${LIMITS.maxUserMessageChars} characters.` });
+      setNotice(`Please keep messages under ${LIMITS.maxUserMessageChars} characters.`);
       return;
     }
     setNotice(null);
     setInput("");
 
     const userMsg: ChatMessage = { id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString() };
-    const withUser: Conversation = { ...conv, messages: [...conv.messages, userMsg], updatedAt: userMsg.at };
-    persist(withUser);
+    const withUser = [...messages, userMsg];
+    update(withUser);
     setSending(true);
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          conversationId: withUser.id,
-          messages: withUser.messages.map((m) => ({ role: m.role, text: m.text })),
-          bookings: store.getBookings(),
-          accessCode: store.getAccessCode(),
-        }),
+        body: JSON.stringify({ conversationId: convId, message: trimmed }),
       });
       const data = (await res.json()) as ChatResponse;
-
       if (!data.ok) {
-        if (data.code === "access_code") {
-          store.setAccessCode("");
-          setNeedCode(true);
-        }
-        setNotice({ id: crypto.randomUUID(), text: data.error });
+        setNotice(data.error);
         return;
       }
-
-      if (data.events.length) store.setBookings(applyEvents(store.getBookings(), data.events));
-      const botMsg: ChatMessage = { id: crypto.randomUUID(), role: "assistant", text: data.reply, at: new Date().toISOString() };
-      persist({ ...withUser, messages: [...withUser.messages, botMsg], updatedAt: botMsg.at });
+      update([...withUser, { id: crypto.randomUUID(), role: "assistant", text: data.reply, at: new Date().toISOString() }]);
     } catch {
-      setNotice({ id: crypto.randomUUID(), text: "Couldn't reach the server. Check your connection and try again." });
+      setNotice("Couldn't reach the server. Check your connection and try again.");
     } finally {
       setSending(false);
       inputRef.current?.focus();
@@ -124,20 +110,15 @@ export default function ChatPage() {
   }
 
   function startOver() {
-    const c = newConversation();
-    sessionStorage.setItem(ACTIVE_KEY, c.id);
-    setConv(c);
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(ACTIVE_KEY, id);
+    setConvId(id);
+    const fresh = [welcome()];
+    setMessages(fresh);
+    saveLocal(id, fresh);
     setNotice(null);
   }
 
-  function saveCode() {
-    if (!codeInput.trim()) return;
-    store.setAccessCode(codeInput.trim());
-    setNeedCode(false);
-    setNotice(null);
-  }
-
-  const messages = conv?.messages ?? [];
   const showQuick = messages.length === 1 && !sending;
   const lastUserIdx = messages.map((m) => m.role).lastIndexOf("user");
 
@@ -162,7 +143,7 @@ export default function ChatPage() {
         </header>
 
         <div className="wa-body" ref={scrollRef}>
-          <div className="wa-system">🔒 Demo chat. Bookings are stored in this browser only.</div>
+          <div className="wa-system">🔒 Demo restaurant. Please don&apos;t share real personal details.</div>
 
           {messages.map((m, i) => (
             <div key={m.id} className={`wa-row ${m.role === "user" ? "out" : "in"}`}>
@@ -170,9 +151,7 @@ export default function ChatPage() {
                 <WhatsAppText text={m.text} />
                 <span className="wa-meta">
                   {clock(m.at)}
-                  {m.role === "user" && (
-                    <span className={`wa-ticks ${i < lastUserIdx || !sending ? "read" : ""}`}>✓✓</span>
-                  )}
+                  {m.role === "user" && <span className={`wa-ticks ${i < lastUserIdx || !sending ? "read" : ""}`}>✓✓</span>}
                 </span>
               </div>
             </div>
@@ -188,7 +167,7 @@ export default function ChatPage() {
             </div>
           )}
 
-          {notice && <div className="wa-system warn">{notice.text}</div>}
+          {notice && <div className="wa-system warn">{notice}</div>}
 
           {showQuick && (
             <div className="wa-quick">
@@ -214,26 +193,12 @@ export default function ChatPage() {
             onChange={(e) => setInput(e.target.value)}
             placeholder="Message"
             maxLength={LIMITS.maxUserMessageChars}
-            disabled={needCode}
             autoFocus
           />
-          <button type="submit" disabled={!input.trim() || sending || needCode} aria-label="Send">
+          <button type="submit" disabled={!input.trim() || sending} aria-label="Send">
             ➤
           </button>
         </form>
-
-        {needCode && (
-          <div className="wa-overlay">
-            <div className="wa-code-card">
-              <h3>Demo access code</h3>
-              <p>This demo is protected to keep API costs down. Enter the code you were given.</p>
-              <input value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="Access code" onKeyDown={(e) => e.key === "Enter" && saveCode()} />
-              <button className="btn btn-green" onClick={saveCode}>
-                Continue
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
