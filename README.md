@@ -9,6 +9,7 @@ and it shows up instantly on the restaurant dashboard.
 | `/` | Landing page |
 | `/chat` | Guest chat, styled like WhatsApp |
 | `/dashboard` | Restaurant side: floor plan by time, bookings list, conversation transcripts |
+| `/about` | About this project: what it does, how it works, product decisions |
 | `/api/chat` | The agent endpoint (server-side; your API key never reaches the browser) |
 | `/api/dashboard` | Bookings + conversations for the dashboard (phone numbers masked) |
 

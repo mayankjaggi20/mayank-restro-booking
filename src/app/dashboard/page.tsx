@@ -113,6 +113,9 @@ export default function Dashboard() {
         </div>
         <div className="dash-header-actions">
           <span className={`live-dot ${error ? "off" : ""}`}>{error ? "Offline" : "Live"}</span>
+          <Link href="/about" className="dash-about">
+            About
+          </Link>
           <Link href="/chat" target="_blank" className="btn btn-green btn-sm">
             Open guest chat ↗
           </Link>

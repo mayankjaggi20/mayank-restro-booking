@@ -24,6 +24,10 @@ export default function Home() {
           </Link>
         </div>
 
+        <Link href="/about" className="home-about">
+          About this project: how it works &amp; product decisions →
+        </Link>
+
         <p className="home-tip">
           Tip: open the chat on your phone and the dashboard on your laptop, and watch bookings arrive live.
         </p>
