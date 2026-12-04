@@ -163,13 +163,13 @@ It exits with code 1 and lists every problem it finds.
 
 ## Harness in this repo
 
-- `evals/run-evals.mts` replays every case against the real agent (`runAgent`) with a **fixed clock** (`now_ist`)
-  and **in-memory seeded bookings**. It never touches the database or the public spend budget. For each case it
-  records every user turn, the agent's reply, the exact tool calls (name, input, output), the final bookings,
-  the cost in INR, and automatic invariant checks (no double-booking, no prices, no internal tool names in replies).
-- Runs in **GitHub Actions** (`.github/workflows/evals.yml`) using the `ANTHROPIC_API_KEY` repository secret:
-  Actions tab → "Agent evals" → Run workflow (optionally only some case ids). Traces are committed to
-  `evals/results/latest.json`.
-- Local run: `ANTHROPIC_API_KEY=... npx tsx evals/run-evals.mts [--only BK-001,BK-010]`.
-- `evals/cases.json` is generated from the CSV (id, now, seed bookings, turns).
+- **`/evals` page** (src/app/evals): enter the eval password, pick All / P0 / flagged, click Run. Each case is sent to
+  `POST /api/eval`, which replays it against the real agent with a **fixed clock** (`now_ist`) and **in-memory seeded
+  bookings**. Nothing is written to the restaurant database or counted against the public spend budget. The page
+  shows progress, cost, full transcripts with every tool call, and lets you download the results JSON.
+- `/api/eval` is **disabled unless `EVAL_PASSWORD` is set** in Vercel and requires it in the `x-eval-password` header.
+- Shared logic: `src/lib/eval-runner.ts` (also used by the CLI `evals/run-evals.mts` and the optional GitHub Actions
+  workflow `.github/workflows/evals.yml`, which needs an `ANTHROPIC_API_KEY` repo secret).
+- Automatic invariants on every case: no double-booking in the final state, no prices, no internal tool names in replies.
+- `evals/cases.json` is generated from the CSV (id, category, priority, now, seed bookings, turns).
 - Grades (PASS/FAIL + reason) are recorded back into `little-lantern-evals.csv`.
