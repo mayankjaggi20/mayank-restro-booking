@@ -49,6 +49,17 @@ const lr = await executeTool("check_availability", { date: "2026-12-04", party_s
 console.log("today at 9:20 PM =>", JSON.stringify(lr));
 expect(lr.available_times.length === 0, "no same-day seatings with <15 min notice");
 
+// One booking per guest per day (same phone, same date) is refused; another day is fine
+{
+  const g = { ...ctx, bookings: [] as Booking[], events: [] };
+  const first = await executeTool("create_booking", { name: "Repeat Guest", phone: "+91 98111 22333", party_size: 2, date: "2026-12-06", time: "19:00" }, g) as any;
+  const second = await executeTool("create_booking", { name: "Repeat Guest", phone: "9811122333", party_size: 4, date: "2026-12-06", time: "21:00" }, g) as any;
+  const otherDay = await executeTool("create_booking", { name: "Repeat Guest", phone: "9811122333", party_size: 2, date: "2026-12-07", time: "19:00" }, g) as any;
+  console.log("one-per-day =>", JSON.stringify(second));
+  expect(first.success && second.error === "already_booked" && second.existing_booking?.ref === first.booking.ref, "second booking same day refused (already_booked)");
+  expect(otherDay.success === true, "booking on another day still allowed");
+}
+
 // Find + cancel
 const ref = ctx.bookings[0].ref;
 r = await run("find_bookings", { phone: "+91 " + ctx.bookings[0].phone });

@@ -164,6 +164,16 @@ export async function executeTool(name: string, input: Input, ctx: ToolContext):
       if (pErr) return { error: pErr };
       if (!bookableTimes(date, ctx.now).includes(time)) return { error: "That is not a bookable seating time." };
 
+      // Guardrail: one booking per guest (phone) per day
+      const existing = ctx.bookings.find((b) => b.status === "confirmed" && b.date === date && samePhone(b.phone, String(phone)));
+      if (existing) {
+        return {
+          error: "already_booked",
+          message: "This guest already has a booking on this day. Only one booking per guest per day. Tell them they're already booked with us.",
+          existing_booking: describe(existing),
+        };
+      }
+
       // Try tables smallest-first. If the database says a table was just taken (race with another
       // guest), mark it busy locally and try the next one.
       for (let attempt = 0; attempt < RESTAURANT.tables.length + 2; attempt++) {

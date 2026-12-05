@@ -11,13 +11,13 @@ import type { ChatMessage, ChatResponse } from "@/lib/types";
 const ACTIVE_KEY = "ll.activeChat";
 const msgsKey = (id: string) => `ll.chat.${id}`;
 
-const QUICK_REPLIES = ["Book a table for 2 tonight", "Any tables this Saturday at 8?", "What's on the menu?", "Cancel my booking"];
+const QUICK_REPLIES = ["Book a table for 2 tonight", "Any tables this Saturday at 8?", "What are your timings?", "Cancel my booking"];
 
 function welcome(): ChatMessage {
   return {
     id: "welcome",
     role: "assistant",
-    text: `Hi! 👋 Welcome to *${RESTAURANT.name}*.\nI can book you a table, help with a cancellation, or answer questions about the menu and timings. How can I help?`,
+    text: `Hi! 👋 Welcome to *${RESTAURANT.name}*.\nI can book you a table, help with a cancellation, or answer questions about timings and location. How can I help?`,
     at: new Date().toISOString(),
   };
 }

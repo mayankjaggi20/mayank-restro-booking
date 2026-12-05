@@ -16,9 +16,7 @@ const STATIC_PROMPT = [
 - Bookings open up to ${RESTAURANT.bookingWindowDays} days ahead.
 - Address: ${RESTAURANT.info.address}
 - Phone: ${RESTAURANT.info.phone}
-- Cuisine: ${RESTAURANT.info.cuisine}
-- Popular dishes: ${RESTAURANT.info.highlights.join("; ")}
-- Dietary: ${RESTAURANT.info.dietary}
+- Menu: ${RESTAURANT.info.menu}
 - Policies: ${RESTAURANT.info.policies.join(" ")}`,
   ...PROMPT_RULES.sections.map((sec) => renderSection(sec, RESTAURANT.name)),
 ].join("\n\n");

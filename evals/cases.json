@@ -1515,5 +1515,109 @@
   "turns": [
    "I would like to book a table please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please please for 2 tomorrow at 8"
   ]
+ },
+ {
+  "id": "BK-087",
+  "category": "one_per_day",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [],
+  "turns": [
+   "Book two tables for Saturday please, one for 2 at 7pm and one for 4 at 9pm. Name Meera Shah, 9876543300"
+  ]
+ },
+ {
+  "id": "BK-088",
+  "category": "one_per_day",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-7001",
+    "name": "Kunal Rao",
+    "phone": "9876543311",
+    "partySize": 2,
+    "date": "2026-12-05",
+    "time": "19:30",
+    "tableId": "T1",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Hi, table for 3 tomorrow at 9pm",
+   "Kunal Rao, 9876543311",
+   "yes"
+  ]
+ },
+ {
+  "id": "BK-089",
+  "category": "slot_disclosure",
+  "priority": "P1",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [],
+  "turns": [
+   "Hi, I'd like to book a table on Saturday"
+  ]
+ },
+ {
+  "id": "BK-090",
+  "category": "slot_disclosure",
+  "priority": "P1",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-7101",
+    "name": "Asha Menon",
+    "phone": "9845070001",
+    "partySize": 2,
+    "date": "2026-12-05",
+    "time": "20:00",
+    "tableId": "T1",
+    "status": "confirmed"
+   },
+   {
+    "ref": "LL-7102",
+    "name": "Bilal Ahmed",
+    "phone": "9845070002",
+    "partySize": 2,
+    "date": "2026-12-05",
+    "time": "20:00",
+    "tableId": "T2",
+    "status": "confirmed"
+   },
+   {
+    "ref": "LL-7103",
+    "name": "Chitra Rao",
+    "phone": "9845070003",
+    "partySize": 4,
+    "date": "2026-12-05",
+    "time": "20:00",
+    "tableId": "T3",
+    "status": "confirmed"
+   },
+   {
+    "ref": "LL-7104",
+    "name": "Dev Malhotra",
+    "phone": "9845070004",
+    "partySize": 4,
+    "date": "2026-12-05",
+    "time": "20:00",
+    "tableId": "T4",
+    "status": "confirmed"
+   },
+   {
+    "ref": "LL-7105",
+    "name": "Esha Gupta",
+    "phone": "9845070005",
+    "partySize": 6,
+    "date": "2026-12-05",
+    "time": "20:00",
+    "tableId": "T5",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Table for 4 tomorrow at 8pm?"
+  ]
  }
 ]

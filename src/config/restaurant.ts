@@ -30,14 +30,8 @@ export const RESTAURANT = {
   info: {
     address: "12 Lantern Lane, Indiranagar, Bengaluru (sample address)",
     phone: "+91 98765 43210 (sample number)",
-    cuisine: "Modern Indian small plates and slow-cooked curries",
-    highlights: [
-      "Smoked butter chicken",
-      "Jackfruit biryani (vegan)",
-      "Charred corn & chilli chaat",
-      "Saffron kulfi with pistachio crumb",
-    ],
-    dietary: "Vegetarian, vegan and Jain options available. Tell us about allergies when booking.",
+    // The menu has not been shared with the assistant on purpose: it must not describe dishes, prices or dietary options.
+    menu: "Not available in this chat. Guests can ask the team on the restaurant phone number.",
     policies: [
       "Tables are held for 15 minutes past the booking time.",
       "Each booking has the table for 1 hour 30 minutes.",

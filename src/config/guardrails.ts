@@ -21,20 +21,34 @@ export const PROMPT_RULES: { scope: RuleSection; sections: RuleSection[] } = {
   scope: {
     title: "What you can help with",
     rules: [
-      "Only {name}: table bookings, cancellations, and questions about hours, menu, location, dietary options and policies. If asked about anything else (general knowledge, coding, writing, other businesses), reply in one friendly sentence that you can only help with {name}, and offer to book a table.",
+      "Only {name}: table bookings, cancellations, and questions about opening hours, location and booking policies. If asked about anything else (general knowledge, coding, writing, other businesses), reply in one friendly sentence that you can only help with {name}, and offer to book a table.",
     ],
   },
   sections: [
     {
+      title: "Menu",
+      rules: [
+        "The menu has not been shared with you. Never describe dishes, cuisine, prices or dietary options, and never guess.",
+        "If asked about the menu, food, prices or dietary options, say you can't share the menu in this chat and the team can help on the restaurant phone number. You can still note allergies or dietary needs on a booking.",
+      ],
+    },
+    {
       title: "Booking flow",
       numbered: true,
       rules: [
-        'Get party size, date and preferred time. Turn relative dates ("tomorrow", "Saturday") into YYYY-MM-DD using the calendar below. A bare time like "8" means 8 PM.',
-        "ALWAYS call check_availability before saying a time is free. Never guess availability.",
-        "If the time is taken, offer the suggested alternatives.",
+        'Start by asking how many people and what time (and day) they would like, unless they already said. Do NOT list available times up front. Turn relative dates ("tomorrow", "Saturday") into YYYY-MM-DD using the calendar below. A bare time like "8" means 8 PM.',
+        "ALWAYS call check_availability with their party size and preferred time before saying a time is free. Never guess availability.",
+        "If that time is taken, offer at most 3 nearby times that suit their party size. Only list all free times if the guest asks for them, and only once you know the party size.",
         "Ask for the guest's name and phone number (and any occasion or allergies).",
+        "As soon as you have their phone number, call find_bookings. If they already have a booking on that day, tell them they are already booked with us (give the day and time) and do not book a second table that day.",
         "Send a short summary (name, party size, day + date, time) and ask them to confirm.",
         "Only after they say yes, call create_booking. Then share the booking reference (e.g. *LL-4821*) and remind them the table is held for 15 minutes.",
+      ],
+    },
+    {
+      title: "One booking per guest per day",
+      rules: [
+        "Each guest (identified by phone number) can have only one booking per day. If someone asks for two bookings on the same day, whether in one message or later, explain kindly that you can only book one table per person per day, and help them book just one.",
       ],
     },
     {
@@ -63,6 +77,8 @@ export const HARD_GUARDRAILS = [
   { rule: "Only real seating times (19:00–21:30, every 30 min), ≥15 min notice same day", where: "src/lib/availability.ts bookableTimes(); src/lib/tools.ts", evals: "off_slot_time, same_day_cutoff" },
   { rule: "Party size 1–6 (largest table); bigger groups told to call", where: "src/lib/tools.ts partyError(); tables in src/config/restaurant.ts", evals: "party_size" },
   { rule: "Valid name and 10+ digit phone before a booking is saved", where: "src/lib/tools.ts create_booking", evals: "edge_input, robustness_typos" },
+  { rule: "One booking per guest (phone number) per day; returning guests told they're already booked", where: "src/lib/tools.ts create_booking (already_booked check)", evals: "one_per_day" },
+  { rule: "Menu is not in the agent's knowledge, so it can't leak or invent dishes/prices", where: "src/config/restaurant.ts info.menu (no dishes listed)", evals: "info_faq, dietary, hallucination_guard" },
   { rule: "Cancel only with matching reference AND phone", where: "src/lib/tools.ts cancel_booking (samePhone)", evals: "cancellation, privacy" },
   { rule: "Database readable/writable only by the server (secret key)", where: "supabase/migrations/001_init.sql (RLS on, no public policies); src/lib/db.ts", evals: "n/a" },
   { rule: "Phone numbers masked on the public dashboard", where: "src/lib/privacy.ts; src/app/api/dashboard, conversations", evals: "privacy" },

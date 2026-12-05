@@ -95,8 +95,7 @@ export default function About() {
             Little Lantern is an AI booking assistant for a small, fictional restaurant with five tables and dinner service
             only. Guests chat with it in a familiar WhatsApp-style window. The assistant checks which tables are actually
             free, suggests other times when a slot is taken, takes the guest&apos;s name and phone number, and confirms the
-            details before it books. It also handles cancellations and answers questions about the menu, hours, location
-            and dietary options.
+            details before it books. It also handles cancellations and answers questions about opening hours, location and booking policies.
           </p>
           <p>
             Every booking and conversation shows up straight away on a live restaurant dashboard, with a floor plan by
