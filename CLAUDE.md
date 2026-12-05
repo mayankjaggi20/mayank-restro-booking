@@ -17,6 +17,8 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
 ## Map
 - `src/config/restaurant.ts`: tables (2,2,4,4,6), seatings 19:00–21:30 every 30 min, 90-min holds, 14-day window, sample menu/address.
 - `src/config/limits.ts`: model, token caps, history length, rate limit, INR budgets, pricing.
+- **`src/config/guardrails.ts`: the one place for guardrails.** Part 1 = behaviour rules rendered into the agent's system prompt
+  (edit wording there). Part 2 = list of hard guardrails enforced in code/DB, with file pointers and the evals that test them.
 - `src/lib/agent.ts`: system prompt + tool loop (channel-agnostic, WhatsApp will reuse it). Returns a `toolCalls` trace.
 - `src/lib/tools.ts`: `check_availability`, `create_booking`, `find_bookings`, `cancel_booking` + server-side validation.
 - `src/lib/availability.ts`, `src/lib/time.ts`: pure booking/time logic (IST via `Asia/Kolkata`).
@@ -38,6 +40,8 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
 - **Changing an env var does nothing until you redeploy.** `/api/status` reports which kind of Supabase key is loaded (never the key).
 
 ## Rules
+- **Guardrails:** add or change agent behaviour rules in `src/config/guardrails.ts`, never inline in agent.ts. Anything that must
+  *never* happen also needs a code or DB check (prompts can be talked around). Re-run `/evals` after any guardrail change.
 - **Secrets:** never read, print, commit or type API keys/passwords. Mayank pastes secrets himself; Claude may prefill names only.
 - **Agent behaviour:** always call `check_availability` before claiming a time is free; summary + explicit "yes" before
   `create_booking`; cancel needs ref + phone; only Little Lantern topics; WhatsApp formatting (*bold*, short lines, ≤1 emoji);
