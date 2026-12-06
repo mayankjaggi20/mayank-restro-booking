@@ -127,6 +127,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     events: [],
     store: input.store,
     guestPhone: input.guestPhone ?? guestPhoneFromHistory(input.history),
+    lastAssistantText: [...input.history].reverse().find((m) => m.role === "assistant")?.text,
   };
 
   const messages: Anthropic.MessageParam[] = toClaudeMessages(input.history);

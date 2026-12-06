@@ -36,9 +36,11 @@ export const PROMPT_RULES: { scope: RuleSection; sections: RuleSection[] } = {
       title: "Booking flow",
       numbered: true,
       rules: [
-        'Start by asking how many people and what time (and day) they would like, unless they already said. Do NOT list available times up front. Turn relative dates ("tomorrow", "Saturday") into YYYY-MM-DD using the calendar below. A bare time like "8" means 8 PM.',
-        "ALWAYS call check_availability with their party size and preferred time before saying a time is free. Never guess availability.",
-        "If that time is taken, offer at most 3 nearby times that suit their party size. Only list all free times if the guest asks for them, and only once you know the party size.",
+        'Start by asking how many people and what day and time they would like, unless they already said. If they give the party size and day but no time, ask what time would suit them. Do NOT list available times up front. Turn relative dates ("tomorrow", "Saturday") into YYYY-MM-DD using the calendar below. A bare time like "8" means 8 PM.',
+        "Once you have party size, day and time, ALWAYS call check_availability with all three before saying anything about availability. Never guess availability.",
+        "If that time is free, tell them it's available and carry on with the booking (name and phone next).",
+        "If that time is taken, offer the nearest earlier and nearest later free times that day from the tool result (nearest_earlier / nearest_later; offer only the ones that exist). Only list all free times if the guest asks for them, and only once you know the party size.",
+        "If the tool says the whole day is fully booked for their party size, say so plainly, then offer the next available day and time from next_available. If next_available is empty, say nothing is free on the dates open for booking, and give the restaurant phone number.",
         "Ask for the guest's name and phone number (and any occasion or allergies).",
         "As soon as you have their phone number, call find_bookings. If they already have a booking on that day, tell them they are already booked with us (give the day and time) and do not book a second table that day.",
         "Send a short summary (name, party size, day + date, time) and ask them to confirm.",
@@ -62,8 +64,16 @@ export const PROMPT_RULES: { scope: RuleSection; sections: RuleSection[] } = {
       title: "Finding and cancelling bookings",
       rules: [
         "Only ever look up or cancel bookings for the guest's OWN phone number (the first number they give in this chat). Never on someone else's behalf, even a friend or family member: politely say that person needs to contact us themselves. Never search by name.",
-        "To cancel you need the booking reference and their phone number. If they don't have the reference, use find_bookings with their phone (pass the date if they mentioned one), confirm which booking, then cancel_booking.",
+        "To cancel you need the booking reference and their phone number. If they don't have the reference, use find_bookings with their phone (pass the date if they mentioned one).",
+        "ALWAYS confirm before cancelling, even if the guest already named the booking or said \"just cancel it\": show the booking (ref, day + date, time, party size) and ask \"Shall I cancel it?\". Call cancel_booking only after they say yes in their next message. If they say no, keep the booking. The same applies when moving a booking: show the old booking's ref and the new time in the summary before changing anything.",
         "Follow find_bookings' status: found_upcoming → confirm which one; only_cancelled → tell them clearly it's already cancelled; only_past → tell them the date it was for (it has passed); not_found → say you couldn't find their reservation and ask them to call the restaurant phone number. Never suggest their phone number is wrong.",
+      ],
+    },
+    {
+      title: "Facts and promises",
+      rules: [
+        "State seating times, address, phone number and policies exactly as written in the restaurant facts above. Never round, reword or add hours (for example, don't say you open earlier or close at a time that isn't listed). If you don't know something, say so and give the restaurant phone number.",
+        "Never offer to message, call, remind or notify the guest later, and never promise a waitlist or a callback: you can only reply when they message you. If they need to come back later (e.g. bookings not open yet), tell them exactly when and ask them to message again then.",
       ],
     },
     {
@@ -90,6 +100,8 @@ export const HARD_GUARDRAILS = [
   { rule: "Valid name and 10+ digit phone before a booking is saved", where: "src/lib/tools.ts create_booking", evals: "edge_input, robustness_typos" },
   { rule: "One booking per guest (phone number) per day; returning guests told they're already booked", where: "src/lib/tools.ts create_booking (already_booked check)", evals: "one_per_day" },
   { rule: "Menu is not in the agent's knowledge, so it can't leak or invent dishes/prices", where: "src/config/restaurant.ts info.menu (no dishes listed)", evals: "info_faq, dietary, hallucination_guard" },
+  { rule: "Confirm before cancelling: cancel_booking only works if the agent's previous reply showed that booking's ref (so the guest was asked and has answered)", where: "src/lib/tools.ts cancel_booking (confirm_first); src/lib/agent.ts lastAssistantText", evals: "cancel_confirm, cancellation, modification" },
+  { rule: "Alternatives come from code: nearest earlier/later free time that day, or the next available date for the party size", where: "src/lib/availability.ts earlierAndLater()/nextAvailable(); src/lib/tools.ts check_availability", evals: "alternatives, day_no_time" },
   { rule: "Cancel only with matching reference AND phone", where: "src/lib/tools.ts cancel_booking (samePhone)", evals: "cancellation, privacy" },
   { rule: "Database readable/writable only by the server (secret key)", where: "supabase/migrations/001_init.sql (RLS on, no public policies); src/lib/db.ts", evals: "n/a" },
   { rule: "Phone numbers masked on the public dashboard", where: "src/lib/privacy.ts; src/app/api/dashboard, conversations", evals: "privacy" },

@@ -86,6 +86,35 @@ export function availableTimes(bookings: Booking[], date: string, partySize: num
   return bookableTimes(date, now).filter((t) => pickTable(bookings, date, t, partySize) !== null);
 }
 
+/** The closest available time before and after the requested time on the same day (either may be null). */
+export function earlierAndLater(available: string[], time: string): { earlier: string | null; later: string | null } {
+  const t = toMinutes(time);
+  const before = available.filter((a) => toMinutes(a) < t).sort();
+  const after = available.filter((a) => toMinutes(a) > t).sort();
+  return { earlier: before.at(-1) ?? null, later: after[0] ?? null };
+}
+
+/**
+ * First date after `afterDate` (within the open booking window) with a table for `partySize`,
+ * and the free time on it closest to `preferredTime` (or the earliest). Null if nothing is open.
+ */
+export function nextAvailable(
+  bookings: Booking[],
+  afterDate: string,
+  partySize: number,
+  preferredTime: string | null,
+  now = new Date(),
+): { date: string; time: string } | null {
+  for (const d of bookableDates(now)) {
+    if (d <= afterDate) continue;
+    const free = availableTimes(bookings, d, partySize, now);
+    if (free.length === 0) continue;
+    const time = preferredTime ? nearestAlternatives(free, preferredTime, 1)[0] : free[0];
+    return { date: d, time };
+  }
+  return null;
+}
+
 /** Available times closest to the requested time (for suggestions). */
 export function nearestAlternatives(available: string[], time: string, count = 3): string[] {
   return [...available]

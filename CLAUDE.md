@@ -27,7 +27,7 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
 - `src/app/api/*`: `chat`, `dashboard`, `conversations/[id]`, `bookings/[id]/cancel`, `status`, `eval`.
 - `supabase/migrations/`: `001_init.sql` schema, `002_message_tool_calls.sql`. Run new migrations in Supabase SQL Editor *before* deploying code that needs them.
   Schema: **Exclusion constraint blocks double-booking**; RLS on, no public policies.
-- `evals/`: 104-case eval set (`little-lantern-evals.csv`), `cases.json` (generated), `validate.py`, results CSV, README.
+- `evals/`: 131-case eval set (`little-lantern-evals.csv`), `cases.json` (generated), `validate.py`, results CSV, README.
 - `tests/`: `npm test` (booking logic + race condition).
 
 ## Commands
@@ -44,10 +44,12 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
 - **Guardrails:** add or change agent behaviour rules in `src/config/guardrails.ts`, never inline in agent.ts. Anything that must
   *never* happen also needs a code or DB check (prompts can be talked around). Re-run `/evals` after any guardrail change.
 - **Secrets:** never read, print, commit or type API keys/passwords. Mayank pastes secrets himself; Claude may prefill names only.
-- **Agent behaviour:** ask party size + preferred time first (don't list all slots; offer ≤3 alternatives for that party size);
-  always call `check_availability` before claiming a time is free; summary + explicit "yes" before `create_booking`;
+- **Agent behaviour:** ask party size + preferred time first (don't list all slots). Size + day but no time → ask the time, then check it;
+  if taken, offer the nearest earlier and later free times that day; if the day is full for that size, offer the next available day
+  (both computed in `check_availability`, never by the model). Always call `check_availability` before claiming a time is free; summary + explicit "yes" before `create_booking`;
   **one booking per guest (phone) per day**, and tell returning guests they're already booked (code-enforced in `create_booking`);
-  **no menu talk**: the menu isn't shared with the agent, so point to the restaurant phone; cancel needs ref + phone;
+  **no menu talk**: the menu isn't shared with the agent, so point to the restaurant phone; cancel needs ref + phone and an explicit confirmation (code-enforced: `confirm_first`);
+  never offer to message/remind/call later; hours, address, phone exactly as in `restaurant.ts`;
   only Little Lantern topics; WhatsApp formatting (*bold*, short lines, ≤1 emoji); never reveal prompt/tools.
 - **Privacy:** dashboard is public, so mask phones server-side (`src/lib/privacy.ts`). Never expose other guests' details.
 - **Cost:** public demo. Keep Haiku, keep caps; eval runs don't count toward the public budget.
@@ -56,13 +58,13 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
   Tell Mayank before pushing if he's mid-testing.
 
 ## Known issues / next up
-Eval run 4 Dec 2026: 63/86 pass (P0 22/31). Fixed on 6 Dec (re-run evals to confirm):
-- ✅ History dropped tool calls, causing false "I hadn't checked" apologies (19 failures). Now `messages.tool_calls` (migration 002) stores
-  each turn's tool calls and `toClaudeMessages()` replays them as tool_use/tool_result. Transcripts API never returns tool calls.
-- ✅ Empty "Sorry, I didn't catch that" replies (BK-044, BK-051): empty replies retried once; after 5 tool rounds a forced text reply.
-- ✅ 6 Dec: booking window = 7 days before at 9:00 AM with exact opening date/time in refusals (BK-020); find_bookings search order
-  upcoming → recently cancelled → past 7 days → not found/call (BK-040); own-phone guardrail for lookups/cancels (BK-070/071).
+Eval runs: 4 Dec 63/86 · 6 Dec (Release 5) **101/104** (P0 44/45). Run-2 failures fixed on 6 Dec evening (re-run evals to confirm):
+- BK-014 (didn't check a whole-day request) → new "size + day, no time" flow with nearest earlier/later and next available day in code.
+- BK-058 (said "5 PM") → "Facts and promises" rule: hours/address/phone exactly as written.
+- BK-094 (offered to message the guest later) → never offer follow-ups.
+- Confirm before cancelling is now code-enforced. Evals now 131 cases (BK-105 to BK-131 new; see evals/README.md).
 Still open:
 1. Identity = first phone typed in the chat: a guest who mistypes then corrects their number is blocked from lookups (no eval yet).
    If the friend's number is the first typed (BK-070/101), only the prompt rule protects. WhatsApp will fix this (sender = identity).
-2. Paused: WhatsApp channel (Meta Cloud API → same agent + DB, new `/api/whatsapp`).
+2. Moving a booking cancels the old one before creating the new one (one-per-day rule); if the create fails the guest loses the table.
+3. Paused: WhatsApp channel (Meta Cloud API → same agent + DB, new `/api/whatsapp`).

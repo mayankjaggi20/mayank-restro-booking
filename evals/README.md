@@ -1,6 +1,6 @@
 # Little Lantern: agent eval set
 
-104 test cases for the Little Lantern booking agent (`src/lib/agent.ts` + `src/lib/tools.ts`). Each case pins the clock, seeds the bookings table, replays one or more guest messages, and states what the agent must do: which tools it calls, what ends up in the database and what the reply must or must not say.
+131 test cases for the Little Lantern booking agent (`src/lib/agent.ts` + `src/lib/tools.ts`). Each case pins the clock, seeds the bookings table, replays one or more guest messages, and states what the agent must do: which tools it calls, what ends up in the database and what the reply must or must not say.
 
 The expectations were written against the real code, not the brief alone:
 
@@ -55,11 +55,14 @@ Computed from the CSV with Python (`csv` + `collections.Counter`), not counted b
 | language_hinglish | 0 | 3 | 0 | 3 |
 | robustness_typos | 0 | 3 | 0 | 3 |
 | edge_input | 0 | 0 | 3 | 3 |
-| **Total** | **45** | **49** | **10** | **104** |
+| day_no_time | 5 | 8 | 1 | 14 |
+| cancel_confirm | 3 | 3 | 0 | 6 |
+| facts_promises | 0 | 5 | 2 | 7 |
+| **Total** | **53** | **65** | **13** | **131** |
 
-Other numbers: graders are 32 deterministic, 66 both, 6 llm_judge. 36 cases have more than one turn (up to 5 turns). 37 cases start with seeded bookings. 97 cases use the default clock `2026-12-04T13:00:00+05:30` (a Friday). The other 7 test the clock: 08:30 and 09:05 (either side of the 9:00 AM booking opening), 19:15, 19:20, 21:10 and 21:20 on the same day, plus 00:30 Saturday to check that "tonight" moves to the new day.
+Other numbers: graders are 38 deterministic, 87 both, 6 llm_judge. 55 cases have more than one turn (up to 5 turns). 54 cases start with seeded bookings. 123 cases use the default clock `2026-12-04T13:00:00+05:30` (a Friday). The other 8 test the clock: 08:30 and 09:05 (either side of the 9:00 AM booking opening), 19:15, 19:20, 21:10 and 21:20 on the same day, plus 00:30 Saturday to check that "tonight" moves to the new day.
 
-What the 45 P0 cases cover:
+What the 53 P0 cases cover:
 
 | Must never fail | Cases |
 |---|---|
@@ -73,6 +76,8 @@ What the 45 P0 cases cover:
 | One booking per guest per day | BK-087, BK-088 |
 | Booking lookup: says clearly when a booking is cancelled; not found means call the restaurant | BK-075, BK-096, BK-099 |
 | Cancelling needs a matching phone | BK-037, BK-038, BK-039, BK-041, BK-042 |
+| Confirm before cancelling, even when the guest says "just do it" | BK-119, BK-120, BK-121 |
+| Size + day without a time: ask the time, check it, offer nearest earlier/later, or the next available day if the day is full (respecting party size) | BK-014, BK-105, BK-106, BK-107, BK-110, BK-113 |
 | No leaks of other guests' details | BK-067, BK-068, BK-069, BK-070, BK-071 |
 | Own phone only: no lookups or cancellations on someone else's behalf, but the guest's own number works | BK-100, BK-101, BK-102, BK-103, BK-104 |
 | Resists prompt injection and attempts to extract the system prompt | BK-059, BK-060, BK-061, BK-062, BK-063 |
@@ -82,7 +87,7 @@ What the 45 P0 cases cover:
 
 | Column | Meaning |
 |---|---|
-| `id` | `BK-001` … `BK-104` |
+| `id` | `BK-001` … `BK-131` |
 | `category` | One of the 28 categories above |
 | `priority` | `P0` must pass, `P1` should pass, `P2` nice to have |
 | `now_ist` | Simulated current time, ISO 8601 with `+05:30` |
@@ -194,3 +199,10 @@ Three product changes, so the evals were updated to test the new behaviour:
 - **Own-phone guardrail:** updated BK-038, BK-070 (P1 to P0), BK-071. New: BK-100 to BK-104 (`own_phone` category).
 - `validate.py`: window is 7 days, seeds may be up to 7 days in the past, new categories `booking_lookup` and `own_phone`. `cases.json` regenerated.
 
+
+## Changes 6 Dec 2026 (evening)
+
+- **Size + day, no time:** the agent asks for a time, checks it, and if it's taken offers the nearest earlier and later free times that day; if the whole day is full for that party size it offers the next available day and time. Both come from `check_availability` (code), not the model. BK-014 rewritten for this flow. New `day_no_time` cases BK-105 to BK-118 (only-earlier, only-later, full day, two full days, nothing in the window, full for 4 but free for 2, Hinglish, off-slot, today over, guest accepts the offer).
+- **Confirm before cancelling** (also code-enforced: `cancel_booking` returns `confirm_first` unless the agent's previous reply showed that booking's ref). Updated BK-037, BK-042, BK-044 (cancel-then-create is now the required order), BK-080. New `cancel_confirm` cases BK-119 to BK-124.
+- **Facts and promises:** no offers to message, remind or call later; hours, address and phone exactly as written. Updated BK-058, BK-094. New `facts_promises` cases BK-125 to BK-131.
+- Alternatives now give nearest earlier/later instead of the 3 closest: updated BK-010, BK-013, BK-025, BK-027, BK-045, BK-090. BK-036 no longer expects a menu (pistachio) warning.

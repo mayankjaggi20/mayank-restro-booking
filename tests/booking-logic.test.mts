@@ -47,7 +47,7 @@ expect(!!(await run("create_booking", { name: "X", phone: "123", party_size: 2, 
 const late = { ...ctx, now: new Date("2026-12-04T15:50:00Z"), bookings: [] as Booking[], events: [] }; // 21:20 IST
 const lr = await executeTool("check_availability", { date: "2026-12-04", party_size: 2 }, late) as any;
 console.log("today at 9:20 PM =>", JSON.stringify(lr));
-expect(lr.available_times.length === 0, "no same-day seatings with <15 min notice");
+expect(lr.available === false && /passed/.test(lr.reason) && lr.next_available?.date === "2026-12-05", "no same-day seatings with <15 min notice → next day offered");
 
 // One booking per guest per day (same phone, same date) is refused; another day is fine
 {
@@ -67,7 +67,11 @@ r = await run("find_bookings", { phone: "+91 " + ctx.bookings[0].phone });
 expect(r.bookings.length === 1, "find by phone with +91 prefix");
 expect(!!(await run("cancel_booking", { ref, phone: "9999999999" })).error, "cancel with wrong phone refused");
 r = await run("cancel_booking", { ref: ref.toLowerCase(), phone: ctx.bookings[0].phone });
-expect(r.success === true, "cancel works (case-insensitive ref)");
+expect(r.error === "confirm_first" && ctx.bookings[0].status === "confirmed", "no cancel until the booking was shown to the guest");
+ctx.lastAssistantText = `Your booking *${ref}* on Sat 5 Dec at 8:00 PM. Shall I cancel it?`;
+r = await run("cancel_booking", { ref: ref.toLowerCase(), phone: ctx.bookings[0].phone });
+expect(r.success === true, "cancel works after confirmation (case-insensitive ref)");
+ctx.lastAssistantText = undefined;
 r = await run("check_availability", { date: "2026-12-05", party_size: 2, time: "20:00" });
 expect(r.available === true, "slot frees up after cancel");
 expect(ctx.events.length === 6, `events recorded (${ctx.events.length})`);
@@ -105,6 +109,33 @@ expect(ctx.events.length === 6, `events recorded (${ctx.events.length})`);
   expect(onlyPast.status === "only_past" && onlyPast.bookings[0].date === "2026-12-02", "booking 2 days ago → only_past");
   expect(none.status === "not_found" && /call/.test(none.message), "nothing → not_found, ask to call");
   expect(againCancel.error === "already_cancelled", "cancelling an already-cancelled booking says so");
+}
+
+// ---- Alternatives: nearest earlier/later, whole day full → next available day ----
+{
+  const mk = (over: Partial<Booking>) => ({ id: "a" + Math.random(), ref: "LL-1", name: "G", phone: "9822222222", partySize: 6, date: "2026-12-05", time: "19:00", tableId: "T5", status: "confirmed", channel: "web", conversationId: "x", createdAt: "", ...over }) as Booking;
+  const c = (bookings: Booking[]) => ({ ...ctx, bookings, events: [] });
+  // T5 busy at 20:00 only (blocks 18:30–21:30 starts within 90 min) → for 6, only 9:30 PM is free
+  let a = await executeTool("check_availability", { date: "2026-12-05", party_size: 6, time: "20:00" }, c([mk({ time: "20:00" })])) as any;
+  console.log("6 @20:00 with T5 at 20:00 =>", JSON.stringify(a));
+  expect(a.available === false && a.nearest_earlier === null && a.nearest_later === "9:30 PM", "only a later time exists → earlier null, later 9:30 PM");
+  a = await executeTool("check_availability", { date: "2026-12-05", party_size: 6, time: "20:30" }, c([mk({ time: "20:30" })])) as any;
+  expect(a.nearest_earlier === "7:00 PM" && a.nearest_later === null, "only an earlier time exists → earlier 7:00 PM, later null");
+  a = await executeTool("check_availability", { date: "2026-12-05", party_size: 2, time: "20:15" }, c([])) as any;
+  expect(a.nearest_earlier === "8:00 PM" && a.nearest_later === "8:30 PM", "off-slot 8:15 → 8:00 and 8:30 PM");
+  // Saturday full for 6 (T5 at 19:00 + 20:30); Sunday free → next_available Sunday at the time nearest 20:00
+  const satFull = [mk({ time: "19:00" }), mk({ time: "20:30", ref: "LL-2" })];
+  a = await executeTool("check_availability", { date: "2026-12-05", party_size: 6, time: "20:00" }, c(satFull)) as any;
+  console.log("6 @Sat full =>", JSON.stringify(a));
+  expect(a.fully_booked_for_party === true && a.next_available?.date === "2026-12-06" && a.next_available.time === "8:00 PM", "Saturday full for 6 → next available Sun 6 Dec 8:00 PM");
+  a = await executeTool("check_availability", { date: "2026-12-05", party_size: 6 }, c(satFull)) as any;
+  expect(a.fully_booked_for_party === true && a.next_available?.date === "2026-12-06", "date-only check also gives next available day");
+  a = await executeTool("check_availability", { date: "2026-12-05", party_size: 2 }, c(satFull)) as any;
+  expect(a.available_times.length === 6, "a couple still sees Saturday as free");
+  // Every open date full for 6 → next_available null
+  const allFull = ["2026-12-04","2026-12-05","2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11"].flatMap((d, i) => [mk({ date: d, time: "19:00", ref: "LL-a" + i }), mk({ date: d, time: "20:30", ref: "LL-b" + i })]);
+  a = await executeTool("check_availability", { date: "2026-12-05", party_size: 6, time: "20:00" }, c(allFull)) as any;
+  expect(a.fully_booked_for_party === true && a.next_available === null, "nothing open in the window → next_available null");
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");

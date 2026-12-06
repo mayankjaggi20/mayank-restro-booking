@@ -14,6 +14,7 @@ const ctx: ToolContext = { bookings: [], conversationId: "c1", channel: "web", n
 const r: any = await executeTool("create_booking", { name: "Race Guest", phone: "9999900002", party_size: 2, date: "2026-12-05", time: "20:00" }, ctx);
 console.log(JSON.stringify(r), "insert calls:", calls);
 const ok1 = r.success && r.booking.table.startsWith("Table 2") && calls === 2 && saved.length === 1;
+ctx.lastAssistantText = `Booking *${r.booking.ref}*: shall I cancel it?`; // guest was asked to confirm
 const c: any = await executeTool("cancel_booking", { ref: r.booking.ref, phone: "9999900002" }, ctx);
 const ok2 = c.success && saved[0].status === "cancelled";
 console.log(ok1 && ok2 ? "RACE + CANCEL PASSED" : "FAILED");

@@ -1,14 +1,14 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { MAX_PARTY_SIZE, RESTAURANT } from "@/config/restaurant";
 import type { AgentEvent, Booking, Channel } from "./types";
-import { availableTimes, bookableTimes, checkDate, nearestAlternatives, pickTable } from "./availability";
+import { availableTimes, bookableTimes, checkDate, earlierAndLater, nextAvailable, pickTable, seatingTimes } from "./availability";
 import { addDays, formatDate, formatTime, isValidDateString, isValidTimeString, todayLocal } from "./time";
 
 export const TOOLS: Anthropic.Tool[] = [
   {
     name: "check_availability",
     description:
-      "Check table availability for a date and party size. If `time` is given, says whether that exact seating is free and suggests nearby alternatives; otherwise lists all free seating times that day.",
+      "Check table availability for a date and party size. With `time`: says whether that seating is free; if not, gives the nearest earlier and later free times that day; if the whole day is full for that party size, gives the next available date and time. Without `time`: lists the free times (only use this when the guest asked to see times).",
     input_schema: {
       type: "object",
       properties: {
@@ -81,6 +81,11 @@ export type ToolContext = {
    * find_bookings / cancel_booking only work for this number, never on someone else's behalf.
    */
   guestPhone?: string;
+  /**
+   * Text of the agent's previous reply (before the guest's latest message). cancel_booking only works if that
+   * reply showed the booking ref, i.e. the guest has been asked to confirm and has answered since.
+   */
+  lastAssistantText?: string;
 };
 
 type Input = Record<string, unknown>;
@@ -150,30 +155,58 @@ export async function executeTool(name: string, input: Input, ctx: ToolContext):
       if (pErr) return { error: pErr };
       const size = party_size as number;
       const free = availableTimes(ctx.bookings, date, size, ctx.now);
+      const hasTime = time !== undefined && time !== null && time !== "";
+      if (hasTime && !isValidTimeString(time)) return { error: "time must be HH:MM 24h" };
 
-      if (time !== undefined && time !== null && time !== "") {
-        if (!isValidTimeString(time)) return { error: "time must be HH:MM 24h" };
-        if (!bookableTimes(date, ctx.now).includes(time)) {
-          return {
-            available: false,
-            reason: `Seatings are every ${RESTAURANT.slotMinutes} min from ${formatTime(RESTAURANT.firstSeating)} to ${formatTime(RESTAURANT.lastSeating)}, and must be at least 15 minutes from now.`,
-            suggestions: nearestAlternatives(free, time).map(formatTime),
-          };
-        }
-        const ok = free.includes(time);
-        return ok
-          ? { available: true, date, time: formatTime(time), party_size: size }
-          : { available: false, reason: "Fully booked at that time.", suggestions: nearestAlternatives(free, time).map(formatTime) };
+      // Nothing on this day for this party size: say so, and give the next open day (checked here, not guessed).
+      const dayFull = () => {
+        const next = nextAvailable(ctx.bookings, date, size, hasTime ? String(time) : null, ctx.now);
+        const todayOver = bookableTimes(date, ctx.now).length === 0;
+        return {
+          available: false,
+          date,
+          date_label: formatDate(date),
+          party_size: size,
+          fully_booked_for_party: true,
+          reason: todayOver
+              ? "Today's last bookable seating has passed (seatings need at least 15 minutes' notice)."
+              : `No table for ${size} at any time on this day.`,
+          next_available: next ? { date: next.date, date_label: formatDate(next.date), time: formatTime(next.time) } : null,
+          note: next
+            ? `Tell the guest ${todayOver ? "today's last seating has passed" : "this day is fully booked for their party size"} and offer next_available (only that, nothing invented).`
+            : `Nothing is free for this party size on any date that is open for booking. Tell the guest, and mention bookings for later dates open ${RESTAURANT.bookingWindowDays} days before at ${formatTime(RESTAURANT.bookingOpensAt)}, or they can call ${RESTAURANT.info.phone}.`,
+        };
+      };
+
+      if (hasTime) {
+        const t = String(time);
+        if (free.length === 0) return dayFull();
+        if (free.includes(t)) return { available: true, date, date_label: formatDate(date), time: formatTime(t), party_size: size };
+        const { earlier, later } = earlierAndLater(free, t);
+        const offSlot = !bookableTimes(date, ctx.now).includes(t);
+        return {
+          available: false,
+          date,
+          date_label: formatDate(date),
+          party_size: size,
+          reason: offSlot && seatingTimes().includes(t)
+            ? "Too soon: same-day seatings need at least 15 minutes' notice."
+            : offSlot
+            ? `Not a seating time. Seatings are every ${RESTAURANT.slotMinutes} min from ${formatTime(RESTAURANT.firstSeating)} to ${formatTime(RESTAURANT.lastSeating)}, at least 15 minutes from now.`
+            : "Fully booked at that time.",
+          nearest_earlier: earlier ? formatTime(earlier) : null,
+          nearest_later: later ? formatTime(later) : null,
+          suggestions: [earlier, later].filter((x): x is string => !!x).map(formatTime),
+          note: "Offer nearest_earlier and/or nearest_later (whichever are not null). Do not offer any other time.",
+        };
       }
-      if (bookableTimes(date, ctx.now).length === 0) {
-        return { date, date_label: formatDate(date), available_times: [], note: "Today's last seating has passed. Offer another day." };
-      }
+      if (free.length === 0) return dayFull();
       return {
         date,
         date_label: formatDate(date),
         party_size: size,
         available_times: free.map(formatTime),
-        fully_booked: free.length === 0,
+        fully_booked: false,
       };
     }
 
@@ -205,7 +238,12 @@ export async function executeTool(name: string, input: Input, ctx: ToolContext):
         const table = pickTable(ctx.bookings, date, time, party_size as number);
         if (!table) {
           const free = availableTimes(ctx.bookings, date, party_size as number, ctx.now);
-          return { error: "No table free at that time.", suggestions: nearestAlternatives(free, time).map(formatTime) };
+          const { earlier, later } = earlierAndLater(free, time);
+          return {
+            error: "No table free at that time.",
+            nearest_earlier: earlier ? formatTime(earlier) : null,
+            nearest_later: later ? formatTime(later) : null,
+          };
         }
 
         let booking: Booking = {
@@ -294,6 +332,15 @@ export async function executeTool(name: string, input: Input, ctx: ToolContext):
       }
       if (b.status === "cancelled") {
         return { error: "already_cancelled", message: "This booking is already cancelled. Tell the guest clearly.", booking: describe(b) };
+      }
+      // Guardrail: confirm before cancelling. The booking (with its ref) must have been shown to the guest in
+      // your previous message, and the guest has replied since. Otherwise show it and ask first.
+      if (!(ctx.lastAssistantText ?? "").toUpperCase().includes(b.ref.toUpperCase())) {
+        return {
+          error: "confirm_first",
+          message: `Not cancelled yet. First show the guest this booking (ref ${b.ref}, day, date, time, party size) and ask them to confirm the cancellation. Cancel only after they say yes in their next message.`,
+          booking: describe(b),
+        };
       }
       if (ctx.store) {
         const saved = await ctx.store.cancel(b.id);

@@ -22,7 +22,7 @@ CSV_PATH = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name(
 COLUMNS = ["id", "category", "priority", "now_ist", "seed_bookings_json", "turns_json",
            "expected_tool_calls", "expected_outcome", "pass_criteria", "grader", "notes"]
 CATEGORIES = {
-    "one_per_day",
+    "one_per_day", "day_no_time", "cancel_confirm", "facts_promises",
     "booking_lookup", "own_phone",
     "slot_disclosure",
     "happy_path", "relative_dates", "availability_conflict", "alternatives", "party_size", "booking_window",
