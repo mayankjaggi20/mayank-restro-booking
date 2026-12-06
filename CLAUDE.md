@@ -58,11 +58,18 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
   Tell Mayank before pushing if he's mid-testing.
 
 ## Known issues / next up
-Eval runs: 4 Dec 63/86 · 6 Dec (Release 5) **101/104** (P0 44/45). Run-2 failures fixed on 6 Dec evening (re-run evals to confirm):
-- BK-014 (didn't check a whole-day request) → new "size + day, no time" flow with nearest earlier/later and next available day in code.
-- BK-058 (said "5 PM") → "Facts and promises" rule: hours/address/phone exactly as written.
-- BK-094 (offered to message the guest later) → never offer follow-ups.
-- Confirm before cancelling is now code-enforced. Evals now 131 cases (BK-105 to BK-131 new; see evals/README.md).
+Eval runs: 4 Dec 63/86 · 6 Dec Release 5 101/104 (P0 44/45) · 6 Dec Release 6 focus set **39/41** (P0 13/13), results `evals/little-lantern-eval-results-run3.csv`.
+Grading method: `evals/grading/`. Approved prototypes (not built): `prototypes/` (About page v2 + public eval tabs, slot picker).
+Next up (in order):
+1. **BK-044 (P1):** after "yes" to moving a booking, the reply was cut mid-sentence and nothing changed. `runAgent` (agent.ts ~line 170)
+   returns partial text for any `stop_reason` other than `tool_use`, including `max_tokens`. Fix: never send a cut-off reply; retry once with
+   a higher cap, else fallback. Also consider making the move safe (create new before cancelling old, allowing the one-per-day check to ignore
+   the booking being replaced) — see gap 2.
+2. **BK-117 (P2):** at 9:20 PM the agent offered tonight's 9:30 PM before checking (15-min notice made it unbookable). Fix: rule "call
+   check_availability before naming any time for today".
+3. Minor: when asking for a time the agent recites "seatings every 30 min 7–9:30 PM" (the slot grid will replace this); BK-130 said
+   "we'll get your table sorted" for a not-yet-open date (implied promise).
+4. Build the slot picker (`prototypes/slot-picker-research.md`, decisions box at the top) and the About page v2 + public eval tabs.
 Still open:
 1. Identity = first phone typed in the chat: a guest who mistypes then corrects their number is blocked from lookups (no eval yet).
    If the friend's number is the first typed (BK-070/101), only the prompt rule protects. WhatsApp will fix this (sender = identity).

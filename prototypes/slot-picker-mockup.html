@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Lantern: slot picker mockup</title>
+<style>
+  /* Colours from src/app/globals.css */
+  :root {
+    --wa-green: #008069; --wa-accent: #25d366; --wa-bg: #efeae2; --wa-out: #d9fdd3; --wa-in: #ffffff;
+    --wa-text: #111b21; --wa-muted: #667781; --wa-tick: #53bdeb;
+    --amber: #e8a33d; --amber-soft: #fdf3e1; --ink: #1f1a17; --paper: #faf7f2; --line: #e7e0d6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink); background: #d1d7db; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; }
+  :focus-visible { outline: 3px solid #1d6fd6; outline-offset: 2px; }
+  .page { max-width: 980px; margin: 0 auto; padding: 20px 14px 40px; }
+
+  .intro { background: #fff; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; line-height: 1.5; font-size: 14.5px; }
+  .intro h1 { font-size: 19px; margin: 0 0 6px; }
+  .intro p { margin: 4px 0; color: #4a4038; }
+  .intro code, .notes code { background: #f3eee6; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+
+  /* Scenario switcher */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .tab { min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid #b9c3c9; background: #fff;
+    color: #3b4a54; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .tab:hover { background: #f0f2f5; }
+  .tab[aria-selected="true"] { background: var(--wa-green); border-color: var(--wa-green); color: #fff; }
+  .tab .n { opacity: .75; margin-right: 4px; }
+
+  .stage { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 760px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+
+  /* Phone */
+  .phone { width: 100%; height: 660px; display: flex; flex-direction: column; background: var(--wa-bg);
+    border-radius: 18px; overflow: hidden; box-shadow: 0 30px 80px -20px rgba(0,0,0,.35); }
+  @media (max-width: 480px) { .phone { height: 600px; border-radius: 14px; } }
+  .wa-header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--wa-green); color: #fff; flex-shrink: 0; }
+  .wa-back { font-size: 30px; line-height: 1; padding: 0 4px 4px; }
+  .wa-avatar { width: 40px; height: 40px; border-radius: 50%; background: #fff3dc; display: grid; place-items: center; font-size: 22px; }
+  .wa-name { font-weight: 600; font-size: 16px; }
+  .wa-status { font-size: 12.5px; opacity: .85; }
+  .replay { margin-left: auto; min-height: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.5);
+    background: transparent; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .replay:hover { background: rgba(255,255,255,.12); }
+  .wa-body { flex: 1; overflow-y: auto; padding: 12px 10px 16px;
+    background-image: radial-gradient(rgba(0,0,0,.035) 1.2px, transparent 1.2px), radial-gradient(rgba(0,0,0,.025) 1px, transparent 1px);
+    background-size: 22px 22px, 34px 34px; background-position: 0 0, 11px 17px; }
+  .wa-system { margin: 6px auto 10px; max-width: 92%; text-align: center; font-size: 12.5px; color: #54656f;
+    background: #fff8c5; padding: 7px 10px; border-radius: 8px; box-shadow: 0 1px .5px rgba(11,20,26,.13); line-height: 1.45; }
+  .wa-row { display: flex; margin: 4px 0; }
+  .wa-row.out { justify-content: flex-end; }
+  .wa-bubble { position: relative; max-width: 82%; padding: 6px 8px 8px 9px; border-radius: 8px; font-size: 14.5px; line-height: 1.4;
+    color: var(--wa-text); box-shadow: 0 1px .5px rgba(11,20,26,.13); overflow-wrap: anywhere; }
+  .wa-bubble.in { background: var(--wa-in); border-top-left-radius: 0; }
+  .wa-bubble.out { background: var(--wa-out); border-top-right-radius: 0; }
+  .wa-bubble.wide { max-width: 94%; width: 94%; }
+  .wa-meta { float: right; margin: 6px 0 -4px 10px; font-size: 11px; color: var(--wa-muted); }
+  .ticks { color: var(--wa-tick); letter-spacing: -3px; padding-left: 3px; }
+  .typed-note { display: block; clear: both; font-size: 11.5px; color: #4f6b5a; margin-top: 4px; }
+  .anno { margin: 2px 0 8px 4px; font-size: 11.5px; color: #54656f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .anno::before { content: "⚙ "; }
+  .wa-input { display: flex; gap: 8px; padding: 8px; background: #f0f2f5; flex-shrink: 0; }
+  .wa-input input { flex: 1; min-width: 0; border: 0; border-radius: 22px; padding: 12px 16px; font-size: 15px; background: #fff; outline: none; }
+  .wa-input input:focus-visible { box-shadow: 0 0 0 2px var(--wa-green); }
+  .wa-input button { width: 46px; height: 46px; flex-shrink: 0; border-radius: 50%; border: 0; background: var(--wa-green); color: #fff; font-size: 18px; cursor: pointer; }
+
+  /* Slot grid */
+  .sp { clear: both; margin-top: 8px; border-top: 1px solid #e9edef; padding-top: 8px; }
+  .sp-head { font-size: 12.5px; color: #3b4a54; font-weight: 600; margin: 0 2px 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .sp-head span:last-child { font-weight: 400; color: var(--wa-muted); }
+  .sp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .slot { min-height: 46px; min-width: 44px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer;
+    background: #fff; color: var(--wa-green); border: 1.5px solid var(--wa-green); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; line-height: 1.15; padding: 4px; }
+  .slot:hover { background: #f0faf4; }
+  .slot small { font-size: 11px; font-weight: 500; }
+  .slot[aria-disabled="true"] { background: #eef0f1; color: #5b6a73; border: 1.5px solid #d3d9dd; cursor: not-allowed; }
+  .slot[aria-disabled="true"]:hover { background: #eef0f1; }
+  .slot.req[aria-disabled="true"] { border-style: dashed; border-color: #9aa6ad; }
+  .sp.stale .slot { opacity: .5; cursor: default; }
+  .sp.stale .slot:hover { background: inherit; }
+  .sp-foot { font-size: 11.5px; color: var(--wa-muted); margin: 6px 2px 0; }
+  .choices { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+  .choices .slot { min-width: 104px; min-height: 44px; }
+  .choices.stale .slot { opacity: .5; cursor: default; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Notes */
+  .notes { background: #fff; border-radius: 14px; padding: 14px 18px; font-size: 14px; line-height: 1.55; }
+  .notes h2 { font-size: 16px; margin: 0 0 4px; }
+  .notes .rule { margin: 0 0 8px; color: #4a4038; }
+  .notes ul { margin: 6px 0 0; padding-left: 18px; }
+  .notes li { margin: 4px 0; color: #4a4038; }
+  .notes .try { margin-top: 12px; padding: 10px 12px; background: var(--amber-soft); border: 1px solid #f3dcb0; border-radius: 10px; font-size: 13.5px; }
+  .data { margin-top: 12px; font-size: 13px; color: #5a4f47; }
+  .data table { border-collapse: collapse; width: 100%; margin-top: 4px; }
+  .data th, .data td { border-bottom: 1px solid #f0ebe3; padding: 4px 6px; text-align: left; }
+  @media (prefers-reduced-motion: no-preference) { .wa-row, .wa-system { animation: pop .18s ease-out; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="intro">
+    <h1>Slot picker: chat mockup</h1>
+    <p>A design mockup for <strong>Little Lantern</strong>. Nothing here talks to the real agent or database; the agent's replies are scripted. Example day: <strong>Sat, 5 Dec</strong>. Seatings are 7:00, 7:30, 8:00, 8:30, 9:00 and 9:30 PM.</p>
+    <p>Pick a scenario. The latest grid in each chat can be tapped, and you can type into the message box (try <code>8</code>, <code>8:15</code> or <code>8:13</code>).</p>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Scenarios" id="tabs"></div>
+
+  <div class="stage">
+    <div class="phone" role="tabpanel" id="panel" aria-labelledby="">
+      <header class="wa-header">
+        <span class="wa-back" aria-hidden="true">&lsaquo;</span>
+        <div class="wa-avatar" aria-hidden="true">🏮</div>
+        <div><div class="wa-name">Little Lantern</div><div class="wa-status" id="status">online</div></div>
+        <button type="button" class="replay" id="replay">↻ Replay</button>
+      </header>
+      <div class="wa-body" id="body" role="log" aria-live="polite" aria-label="Chat messages"></div>
+      <form class="wa-input" id="form" autocomplete="off">
+        <input id="input" placeholder="Message" aria-label="Message">
+        <button type="submit" aria-label="Send">➤</button>
+      </form>
+    </div>
+
+    <aside class="notes" id="notes" aria-live="polite"></aside>
+  </div>
+</div>
+
+<script>
+// ---------- Mock data (example only) ----------
+const DAY = { label: "Sat, 5 Dec", short: "Sat 5 Dec", long: "Saturday 5 December" };
+const SEATINGS = [19*60, 19*60+30, 20*60, 20*60+30, 21*60, 21*60+30];
+const FULL = { 2: [19*60, 20*60], 4: [19*60, 19*60+30, 21*60] };   // full seatings per party size
+const FIRST = SEATINGS[0], LAST = SEATINGS[SEATINGS.length - 1];
+
+function label(m) { const h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}:${String(mm).padStart(2, "0")} PM`; }
+function short(m) { const h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}:${String(mm).padStart(2, "0")}`; }
+function isFree(m, party) { return !FULL[party].includes(m); }
+function nearest(m, party) {
+  const free = SEATINGS.filter(s => isFree(s, party));
+  return { earlier: free.filter(s => s < m).pop(), later: free.find(s => s > m) };
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+// ---------- Agent replies (scripted, but derived from the mock data the way check_availability would) ----------
+function agentCheck(m, party, prefix = "") {
+  if (isFree(m, party)) {
+    return { type: "agent", anno: `check_availability(${DAY.short}, ${party} people, ${label(m)}) → free`,
+      html: `${prefix}Good news, <strong>${label(m)}</strong> on ${DAY.label} is free for ${party}.<br>May I have your name and phone number?` };
+  }
+  const n = nearest(m, party);
+  const alts = [n.earlier, n.later].filter(x => x !== undefined).map(x => `<strong>${label(x)}</strong>`);
+  const offer = alts.length === 2 ? `The nearest free times are ${alts[0]} and ${alts[1]}. Would either work?`
+              : alts.length === 1 ? `The nearest free time is ${alts[0]}. Would that work?` : "";
+  return { type: "agent", anno: `check_availability(${DAY.short}, ${party} people, ${label(m)}) → taken`,
+    html: `${prefix}Sorry, <strong>${label(m)}</strong> on ${DAY.label} is taken for ${party}.<br>${offer}`,
+    grid: { party, requested: m } };
+}
+
+// ---------- Scenarios ----------
+const SCENARIOS = [
+  {
+    id: "day", tab: "Day, no time", party: 2,
+    title: "1 · Day and party size, but no time",
+    rule: "The agent checks the whole day first, then asks the time. The day's grid for that party size sits right under the question.",
+    steps: [
+      { type: "out", text: "Hi, table for 2 on Saturday?" },
+      { type: "agent", anno: `check_availability(${DAY.short}, 2 people) → 4 of 6 seatings free`,
+        html: `Happy to help! For 2 on <strong>${DAY.label}</strong>.<br>What time suits you?`, grid: { party: 2 } },
+    ],
+    notes: [
+      "The agent calls <code>check_availability</code> before asking, so the grid is real data, not a guess.",
+      "The grid is built by code from that result. The agent's text names no times, so the reply stays short.",
+      "Full seatings stay visible but greyed out, with the word \"Full\". They can't be tapped; screen readers hear \"7:00 PM, full\".",
+      "Tapping a free time sends a normal message, e.g. <em>\"8:30 PM · Sat 5 Dec · 2 people\"</em>. The agent re-checks, then asks for name, phone and a yes. A tap never books.",
+    ],
+    tryText: "Tap a green time, or a greyed one (nothing happens).",
+  },
+  {
+    id: "tie", tab: "Typed 8:15", party: 2,
+    title: "2 · Typed a time exactly between two seatings",
+    rule: "8:15 or 8:45 has no right answer, so the chat asks which one, with two chips.",
+    steps: [
+      { type: "out", text: "Hi, table for 2 on Saturday?" },
+      { type: "agent", anno: `check_availability(${DAY.short}, 2 people) → 4 of 6 seatings free`,
+        html: `Happy to help! For 2 on <strong>${DAY.label}</strong>.<br>What time suits you?`, grid: { party: 2 } },
+      { type: "out", text: "8:15" },
+      { type: "choose", a: 20*60, b: 20*60+30 },
+    ],
+    notes: [
+      "Seatings are every 30 minutes. Rounding 8:15 up or down silently would be a coin flip on the guest's evening.",
+      "The chips only clear up which time the guest means. Either one goes to the agent, which checks it (8:00 PM is taken in this example, so the agent would offer 7:30 or 8:30).",
+      "Same for 8:45 → \"8:30 or 9:00?\".",
+    ],
+    tryText: "Tap 8:00 or 8:30 to see the agent's answer for each.",
+  },
+  {
+    id: "full", tab: "Typed a full slot", party: 2,
+    title: "3 · Typed a seating that is greyed out",
+    rule: "No verdict in the browser. The chat says it will check, the agent checks, and the grid comes back under the agent's reply.",
+    steps: [
+      { type: "out", text: "Hi, table for 2 on Saturday?" },
+      { type: "agent", anno: `check_availability(${DAY.short}, 2 people) → 4 of 6 seatings free`,
+        html: `Happy to help! For 2 on <strong>${DAY.label}</strong>.<br>What time suits you?`, grid: { party: 2 } },
+      { type: "out", text: "8" },
+      { type: "ack" },
+      agentCheck(20*60, 2),
+    ],
+    notes: [
+      "\"8\" is a real seating (8:00 PM), so the chat answers right away with \"Okay, let me check that for you\". It says the same for free seatings, so it never gives away a verdict.",
+      "Only the agent, using <code>check_availability</code>, says a time is taken. The grid could be a few minutes old and a table may have been freed.",
+      "The agent offers the nearest earlier and later free times (worked out in code), and the day's grid is shown again under its reply.",
+      "The earlier grid is now faded and can't be tapped, so an old picker can't send a stale choice.",
+    ],
+    tryText: "Type 8:30 or 9 to see a free seating handled the same way.",
+  },
+  {
+    id: "snap", tab: "Typed 8:13", party: 4,
+    title: "4 · Typed a time that isn't a seating",
+    rule: "8:13 is treated as the nearest seating, 8:00 PM. The agent checks 8:00 PM and talks only about 8:00 PM.",
+    steps: [
+      { type: "out", text: "Table for 4 on Saturday please" },
+      { type: "agent", anno: `check_availability(${DAY.short}, 4 people) → 3 of 6 seatings free`,
+        html: `Happy to help! For 4 on <strong>${DAY.label}</strong>.<br>What time suits you?`, grid: { party: 4 } },
+      { type: "out", text: "8:13", note: `You typed 8:13 · checking ${label(20*60)}` },
+      agentCheck(20*60, 4),
+    ],
+    notes: [
+      "The guest's bubble keeps what they typed. A small note under it shows which seating is being checked.",
+      "The agent gets 8:00 PM, checks 8:00 PM, and its reply is only about 8:00 PM. It doesn't discuss 8:13 or list other times.",
+      "This applies to any time between 7:00 and 9:30 PM that isn't a seating, except exact ties like 8:15 (scenario 2).",
+      "Grids depend on party size: here 8:00 PM is free for 4 but taken for 2.",
+    ],
+    tryText: "Type 7:40 (checks 7:30 PM, full for 4) or 9:20 (checks 9:30 PM).",
+  },
+  {
+    id: "taken", tab: "Asked time taken", party: 2,
+    title: "5 · Guest names a time and it's taken",
+    rule: "The agent offers the nearest earlier and later free times, and the day's grid appears under its reply.",
+    steps: [
+      { type: "out", text: "Table for 2 on Saturday at 8pm?" },
+      agentCheck(20*60, 2),
+    ],
+    notes: [
+      "The requested time is shown greyed with a dashed border and the word \"Full\", so the guest sees why the agent said no.",
+      "The text still names only the two nearest times. The grid is a shortcut, not a list in the message.",
+      "If the guest's time had been free, no grid would appear: the agent goes straight to name and phone.",
+    ],
+    tryText: "Tap 8:30 PM to continue the booking.",
+  },
+];
+
+// ---------- Rendering ----------
+const body = document.getElementById("body");
+const input = document.getElementById("input");
+const statusEl = document.getElementById("status");
+const notesEl = document.getElementById("notes");
+const tabsEl = document.getElementById("tabs");
+const panel = document.getElementById("panel");
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let current = SCENARIOS[0], busy = false, runId = 0, clock = 0;
+
+function stamp() { const m = 13*60 + 1 + clock++; return `${Math.floor(m/60) - 12}:${String(m % 60).padStart(2, "0")} pm`; }
+function el(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; }
+function scrollDown() { body.scrollTop = body.scrollHeight; }
+
+function slotButton(m, party, requested) {
+  if (!isFree(m, party)) {
+    return `<button type="button" class="slot${m === requested ? " req" : ""}" aria-disabled="true" aria-label="${label(m)}, full"><span>${label(m)}</span><small aria-hidden="true">Full</small></button>`;
+  }
+  return `<button type="button" class="slot" data-m="${m}" data-party="${party}" aria-label="${label(m)}, available">${label(m)}</button>`;
+}
+function gridHtml(g) {
+  const free = SEATINGS.filter(m => isFree(m, g.party)).length;
+  return `<div class="sp" role="group" aria-label="Times for ${g.party} people on ${DAY.long}. ${free} of 6 free.">
+    <div class="sp-head"><span>${DAY.label} · ${g.party} people</span><span>tap a time</span></div>
+    <div class="sp-grid">${SEATINGS.map(m => slotButton(m, g.party, g.requested)).join("")}</div>
+    <div class="sp-foot">Greyed out = full</div></div>`;
+}
+// Only the newest picker (grid or chooser) can be tapped.
+function staleAll() {
+  body.querySelectorAll(".sp:not(.stale), .choices:not(.stale)").forEach(g => {
+    g.classList.add("stale");
+    g.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    const f = g.querySelector(".sp-foot"); if (f) f.textContent = "Earlier times · use the latest grid";
+  });
+}
+
+function render(step) {
+  if (step.type === "out") {
+    const note = step.note ? `<span class="typed-note">${esc(step.note)}</span>` : "";
+    body.appendChild(el(`<div class="wa-row out"><div class="wa-bubble out">${esc(step.text)}<span class="wa-meta">${stamp()}<span class="ticks" aria-hidden="true">✓✓</span></span>${note}</div></div>`));
+  } else if (step.type === "ack") {
+    body.appendChild(el(`<div class="wa-row in"><div class="wa-bubble in">Okay, let me check that for you<span class="wa-meta">${stamp()}</span></div></div>`));
+  } else if (step.type === "agent") {
+    if (step.grid) staleAll();
+    const g = step.grid ? gridHtml(step.grid) : "";
+    body.appendChild(el(`<div class="wa-row in"><div class="wa-bubble in${step.grid ? " wide" : ""}">${step.html}<span class="wa-meta">${stamp()}</span>${g}</div></div>`));
+    if (step.anno) body.appendChild(el(`<div class="anno">${esc(step.anno)}</div>`));
+  } else if (step.type === "choose") {
+    staleAll();
+    body.appendChild(el(`<div class="wa-system" role="group" aria-label="Which time did you mean?">Seatings are every 30 min. Did you mean <strong>${short(step.a)}</strong> or <strong>${short(step.b)}</strong>?
+      <div class="choices">${[step.a, step.b].map(m => `<button type="button" class="slot" data-m="${m}" data-party="${current.party}">${label(m)}</button>`).join("")}</div></div>`));
+  } else if (step.type === "sys") {
+    body.appendChild(el(`<div class="wa-system">${step.html}</div>`));
+  }
+  scrollDown();
+}
+
+// Steps that come from "the agent" show a typing state first.
+function play(steps, onDone) {
+  const id = runId;
+  busy = true;
+  let i = 0;
+  (function next() {
+    if (id !== runId) return;
+    if (i >= steps.length) { busy = false; statusEl.textContent = "online"; if (onDone) onDone(); return; }
+    const s = steps[i++];
+    const slow = s.type === "agent" && !reduce;
+    statusEl.textContent = slow ? "typing…" : "online";
+    setTimeout(() => { if (id !== runId) return; render(s); next(); }, reduce ? 0 : (slow ? 900 : 350));
+  })();
+}
+
+function load(sc, animate) {
+  runId++; clock = 0; current = sc; busy = false;
+  body.innerHTML = `<div class="wa-system">Demo restaurant. Please don't share real personal details.</div>`;
+  input.value = "";
+  tabsEl.querySelectorAll(".tab").forEach(t => {
+    const on = t.dataset.id === sc.id;
+    t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
+  });
+  panel.setAttribute("aria-labelledby", "tab-" + sc.id);
+  const freeRows = [2, 4].map(p => `<tr><th scope="row">${p} people</th><td>${SEATINGS.map(m => isFree(m, p) ? short(m) : `<s>${short(m)}</s>`).join(" ")}</td></tr>`).join("");
+  notesEl.innerHTML = `<h2>${esc(sc.title)}</h2><p class="rule">${sc.rule}</p>
+    <ul>${sc.notes.map(n => `<li>${n}</li>`).join("")}</ul>
+    <div class="try"><strong>Try it:</strong> ${sc.tryText}</div>
+    <div class="data">Mock availability for ${DAY.label} (struck out = full):<table><tbody>${freeRows}</tbody></table></div>`;
+  if (animate) play(sc.steps); else { sc.steps.forEach(render); }
+}
+
+// ---------- Guest actions ----------
+function sendTap(m, party) {
+  play([{ type: "out", text: `${label(m)} · ${DAY.short} · ${party} people` }, agentCheck(m, party)]);
+}
+
+// Parse a message that is ONLY a time. Returns minutes after midnight, or null (then it goes to the agent as typed).
+function parseTime(raw) {
+  let t = raw.toLowerCase().trim().replace(/[!?.,]+$/, "").replace(/\s+/g, " ").replace(/^(at|around|by) /, "").replace(/ please$/, "");
+  let h, m = 0, pm = false, hasMin = false, r;
+  if ((r = t.match(/^(?:saade|sadhe) (\d{1,2})(?: baje)?(?: raat)?$/))) { h = +r[1]; m = 30; hasMin = true; }
+  else if ((r = t.match(/^(?:raat )?(\d{1,2})(?:[:.](\d{2}))? ?baje(?: raat)?$/))) { h = +r[1]; if (r[2]) { m = +r[2]; hasMin = true; } }
+  else if ((r = t.match(/^(\d{1,2})(?:[:.](\d{2}))? ?(pm|p\.m)?$/))) { h = +r[1]; if (r[2]) { m = +r[2]; hasMin = true; } pm = !!r[3]; }
+  else return null;
+  if (m > 59 || h > 23) return null;
+  if (!pm && !hasMin && h >= 1 && h <= 6) return null;   // bare 1-6 is probably a party size
+  if (h >= 1 && h <= 11) h += 12;                        // dinner only: "8" means 8 PM
+  return h * 60 + m;
+}
+
+function handleTyped(text) {
+  const party = current.party;
+  const mins = parseTime(text);
+  if (mins === null || mins < FIRST || mins > LAST) {
+    // Not a bare time, or outside seating hours: goes to the agent untouched.
+    const html = mins === null ? "Mockup: this message goes to the agent exactly as typed."
+      : "Mockup: outside seating hours, so this goes to the agent as typed. It explains that seatings run 7:00–9:30 PM.";
+    play([{ type: "out", text }, { type: "sys", html }]);
+    return;
+  }
+  const off = (mins - FIRST) % 30;
+  if (off === 0) {                                       // a real seating: acknowledge, then the agent checks
+    play([{ type: "out", text }, { type: "ack" }, agentCheck(mins, party)]);
+  } else if (off === 15) {                               // exact tie: ask which one
+    const a = mins - 15, b = mins + 15;
+    play([{ type: "out", text }, { type: "choose", a, b }]);
+  } else {                                               // off-slot: nearest seating
+    const near = off < 15 ? mins - off : mins + (30 - off);
+    play([{ type: "out", text, note: `You typed ${text} · checking ${label(near)}` }, agentCheck(near, party)]);
+  }
+}
+
+document.getElementById("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || busy) return;
+  input.value = "";
+  handleTyped(text);
+  input.focus();
+});
+
+body.addEventListener("click", e => {
+  const b = e.target.closest("button.slot");
+  if (!b || busy || b.disabled) return;
+  if (b.getAttribute("aria-disabled") === "true") { e.preventDefault(); return; }   // full: sends nothing
+  if (b.dataset.m) { sendTap(+b.dataset.m, +b.dataset.party); input.focus(); }
+});
+
+document.getElementById("replay").addEventListener("click", () => load(current, true));
+
+// Tabs
+SCENARIOS.forEach((sc, i) => {
+  const t = el(`<button type="button" class="tab" role="tab" id="tab-${sc.id}" data-id="${sc.id}" aria-controls="panel"><span class="n">${i + 1}</span>${esc(sc.tab)}</button>`);
+  t.addEventListener("click", () => load(sc, true));
+  t.addEventListener("keydown", e => {
+    let n = null;
+    if (e.key === "ArrowRight") n = SCENARIOS[(i + 1) % SCENARIOS.length];
+    else if (e.key === "ArrowLeft") n = SCENARIOS[(i - 1 + SCENARIOS.length) % SCENARIOS.length];
+    else if (e.key === "Home") n = SCENARIOS[0];
+    else if (e.key === "End") n = SCENARIOS[SCENARIOS.length - 1];
+    if (n) { e.preventDefault(); load(n, true); document.getElementById("tab-" + n.id).focus(); }
+  });
+  tabsEl.appendChild(t);
+});
+load(SCENARIOS[0], false);
+</script>
+</body>
+</html>
