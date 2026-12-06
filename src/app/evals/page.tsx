@@ -15,9 +15,13 @@ const CONCURRENCY = 3;
 
 type Row = { status: "pending" | "running" | "done" | "error"; result?: EvalResult; error?: string };
 
+
+// Release 6 focus set: new cases (BK-105+), cases whose expectations changed, and run-2 failures (BK-014, BK-058, BK-094).
+const FOCUS_IDS = new Set(["BK-105", "BK-106", "BK-107", "BK-108", "BK-109", "BK-110", "BK-111", "BK-112", "BK-113", "BK-114", "BK-115", "BK-116", "BK-117", "BK-118", "BK-119", "BK-120", "BK-121", "BK-122", "BK-123", "BK-124", "BK-125", "BK-126", "BK-127", "BK-128", "BK-129", "BK-130", "BK-131", "BK-010", "BK-013", "BK-014", "BK-025", "BK-027", "BK-036", "BK-037", "BK-042", "BK-044", "BK-045", "BK-058", "BK-080", "BK-090", "BK-094"]);
+
 export default function EvalsPage() {
   const [password, setPassword] = useState("");
-  const [filter, setFilter] = useState<"all" | "P0" | "failed">("all");
+  const [filter, setFilter] = useState<"all" | "P0" | "failed" | "focus">("all");
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [running, setRunning] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -45,6 +49,7 @@ export default function EvalsPage() {
 
   const selected = useMemo(() => {
     if (filter === "P0") return CASES.filter((c) => c.priority === "P0");
+    if (filter === "focus") return CASES.filter((c) => FOCUS_IDS.has(c.id));
     if (filter === "failed") return CASES.filter((c) => rows[c.id]?.status === "error" || (rows[c.id]?.result?.invariants.length ?? 0) > 0);
     return CASES;
   }, [filter, rows]);
@@ -149,6 +154,7 @@ export default function EvalsPage() {
         <select className="dash-date" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} disabled={running}>
           <option value="all">All cases ({CASES.length})</option>
           <option value="P0">P0 only ({CASES.filter((c) => c.priority === "P0").length})</option>
+          <option value="focus">Release 6: new, changed and last run's failures ({CASES.filter((c) => FOCUS_IDS.has(c.id)).length})</option>
           <option value="failed">Errors / flagged only</option>
         </select>
         {running ? (
