@@ -2,7 +2,7 @@
 // Shared by the /api/eval endpoint (run from the /evals page) and evals/run-evals.mts (CLI / CI).
 // Never touches the database or the public spend budget.
 import { LIMITS } from "@/config/limits";
-import { costInr, runAgent, type ToolCallTrace, type Usage } from "@/lib/agent";
+import { costInr, runAgent, type HistoryItem, type ToolCallTrace, type Usage } from "@/lib/agent";
 import type { Booking } from "@/lib/types";
 
 export type EvalSeed = { ref: string; name: string; phone: string; partySize: number; date: string; time: string; tableId: string; status?: string };
@@ -58,7 +58,7 @@ export async function runEvalCase(c: EvalCase): Promise<EvalResult> {
   const started = Date.now();
   const now = new Date(c.now);
   let bookings = seedToBookings(c.seed ?? []);
-  const history: { role: "user" | "assistant"; text: string }[] = [];
+  const history: HistoryItem[] = [];
   const total: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const result: EvalResult = { id: c.id, now: c.now, turns: [], finalBookings: bookings, costInr: 0, ms: 0, invariants: [] };
   try {
@@ -71,7 +71,7 @@ export async function runEvalCase(c: EvalCase): Promise<EvalResult> {
       history.push({ role: "user", text: user.trim() });
       const res = await runAgent({ history: history.slice(-LIMITS.maxHistoryMessages), bookings, conversationId: `eval-${c.id}`, channel: "web", now });
       bookings = res.bookings;
-      history.push({ role: "assistant", text: res.reply });
+      history.push({ role: "assistant", text: res.reply, toolCalls: res.toolCalls });
       for (const k of Object.keys(total) as (keyof Usage)[]) total[k] += res.usage[k];
       result.turns.push({ user, reply: res.reply, toolCalls: res.toolCalls });
     }

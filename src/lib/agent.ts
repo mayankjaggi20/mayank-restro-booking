@@ -38,8 +38,42 @@ Current time at the restaurant: ${formatTime(fromMinutes(nowMinutesLocal(now)))}
 ${calendar}`;
 }
 
+export type HistoryItem = { role: "user" | "assistant"; text: string; toolCalls?: ToolCallTrace[] };
+
+const MAX_TOOL_OUTPUT_CHARS = 1500;
+
+/**
+ * Turns stored history into Claude messages. An assistant turn that used tools is replayed as
+ * tool_use → tool_result → final text, so on the next turn the model can see it really did check.
+ */
+export function toClaudeMessages(history: HistoryItem[]): Anthropic.MessageParam[] {
+  const out: Anthropic.MessageParam[] = [];
+  history.forEach((m, i) => {
+    if (m.role === "assistant" && m.toolCalls?.length) {
+      const ids = m.toolCalls.map((_, j) => `hist_${i}_${j}`);
+      out.push({
+        role: "assistant",
+        content: m.toolCalls.map((tc, j) => ({ type: "tool_use" as const, id: ids[j], name: tc.name, input: tc.input ?? {} })),
+      });
+      out.push({
+        role: "user",
+        content: m.toolCalls.map((tc, j) => ({
+          type: "tool_result" as const,
+          tool_use_id: ids[j],
+          content: JSON.stringify(tc.output ?? null).slice(0, MAX_TOOL_OUTPUT_CHARS),
+        })),
+      });
+      out.push({ role: "assistant", content: m.text || "(no reply)" });
+    } else {
+      out.push({ role: m.role, content: m.text || "(empty)" });
+    }
+  });
+  return out;
+}
+
 export type AgentInput = {
-  history: { role: "user" | "assistant"; text: string }[];
+  /** Prior turns. Assistant turns may carry the tool calls made that turn, so the model remembers what it checked. */
+  history: HistoryItem[];
   bookings: Booking[];
   conversationId: string;
   channel: Channel;
@@ -77,7 +111,8 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     store: input.store,
   };
 
-  const messages: Anthropic.MessageParam[] = input.history.map((m) => ({ role: m.role, content: m.text }));
+  const messages: Anthropic.MessageParam[] = toClaudeMessages(input.history);
+  let emptyRetries = 0;
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const toolCalls: ToolCallTrace[] = [];
 
@@ -86,35 +121,41 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     { type: "text", text: dynamicContext(now) },
   ];
 
-  for (let round = 0; round <= LIMITS.maxToolRounds; round++) {
+  const call = async (forceText: boolean) => {
     const res = await getClient().messages.create({
       model: LIMITS.model,
       max_tokens: LIMITS.maxOutputTokens,
       system,
       tools: TOOLS,
+      ...(forceText ? { tool_choice: { type: "none" as const } } : {}),
       messages,
     });
-
     usage.input += res.usage.input_tokens ?? 0;
     usage.output += res.usage.output_tokens ?? 0;
     usage.cacheRead += res.usage.cache_read_input_tokens ?? 0;
     usage.cacheWrite += res.usage.cache_creation_input_tokens ?? 0;
+    return res;
+  };
+  const textOf = (res: Anthropic.Message) =>
+    res.content
+      .filter((c): c is Anthropic.TextBlock => c.type === "text")
+      .map((c) => c.text)
+      .join("\n")
+      .trim();
+  const done = (reply: string): AgentResult => ({ reply, bookings: ctx.bookings, events: ctx.events, usage, toolCalls });
 
+  for (let round = 0; round < LIMITS.maxToolRounds; round++) {
+    const res = await call(false);
     const toolUses = res.content.filter((c): c is Anthropic.ToolUseBlock => c.type === "tool_use");
 
-    if (res.stop_reason !== "tool_use" || toolUses.length === 0 || round === LIMITS.maxToolRounds) {
-      const text = res.content
-        .filter((c): c is Anthropic.TextBlock => c.type === "text")
-        .map((c) => c.text)
-        .join("\n")
-        .trim();
-      return {
-        reply: text || "Sorry, I didn't catch that. Could you say it again?",
-        bookings: ctx.bookings,
-        events: ctx.events,
-        usage,
-        toolCalls,
-      };
+    if (res.stop_reason !== "tool_use" || toolUses.length === 0) {
+      const text = textOf(res);
+      if (text) return done(text);
+      if (emptyRetries < 1) {
+        emptyRetries++; // the model occasionally returns no text: ask once more
+        continue;
+      }
+      break;
     }
 
     messages.push({ role: "assistant", content: res.content });
@@ -129,8 +170,9 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     messages.push({ role: "user", content: results });
   }
 
-  // Unreachable, but keeps TypeScript happy.
-  return { reply: "Sorry, something went wrong.", bookings: ctx.bookings, events: ctx.events, usage, toolCalls };
+  // Out of tool rounds (or still empty): one final call that must answer in text.
+  const final = textOf(await call(true));
+  return done(final || "Sorry, something went wrong on my side. Could you send that again?");
 }
 
 export function costInr(u: Usage): number {

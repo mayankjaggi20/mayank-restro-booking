@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     await addMessage(conversationId, "user", message);
 
     // 4. History from the database (must start with a user turn)
-    let history = (await loadMessages(conversationId, LIMITS.maxHistoryMessages)).map((m) => ({ role: m.role, text: m.text }));
+    let history = (await loadMessages(conversationId, LIMITS.maxHistoryMessages)).map((m) => ({ role: m.role, text: m.text, toolCalls: m.toolCalls }));
     while (history.length && history[0].role !== "user") history = history.slice(1);
 
     const result = await runAgent({
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
       store: { insert: insertBooking, cancel: cancelBookingById },
     });
 
-    await addMessage(conversationId, "assistant", result.reply);
+    await addMessage(conversationId, "assistant", result.reply, result.toolCalls);
     await logUsage({ conversationId, ...result.usage, costInr: costInr(result.usage) });
 
     return NextResponse.json<ChatResponse>({

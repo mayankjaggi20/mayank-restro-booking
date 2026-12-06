@@ -25,7 +25,8 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
 - `src/lib/db.ts`: all Supabase access (`server-only`). `src/lib/guards.ts`: exact INR budget + per-IP rate limit.
 - `src/lib/eval-runner.ts`: replays an eval case with a fixed clock + seeded in-memory bookings.
 - `src/app/api/*`: `chat`, `dashboard`, `conversations/[id]`, `bookings/[id]/cancel`, `status`, `eval`.
-- `supabase/migrations/001_init.sql`: schema. **Exclusion constraint blocks double-booking**; RLS on, no public policies.
+- `supabase/migrations/`: `001_init.sql` schema, `002_message_tool_calls.sql`. Run new migrations in Supabase SQL Editor *before* deploying code that needs them.
+  Schema: **Exclusion constraint blocks double-booking**; RLS on, no public policies.
 - `evals/`: 90-case eval set (`little-lantern-evals.csv`), `cases.json` (generated), `validate.py`, results CSV, README.
 - `tests/`: `npm test` (booking logic + race condition).
 
@@ -54,9 +55,11 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
 - **Git:** commit as Mayank Jaggi (`mayank.jaggi20@gmail.com`); pushing to `main` deploys production, so build + test first.
   Tell Mayank before pushing if he's mid-testing.
 
-## Known issues / next up (from eval run, 4 Dec 2026: 63/86 pass, P0 22/31)
-1. **History drops tool calls**, so on later turns the agent falsely says "I hadn't checked" (19 failures). Fix: store each turn's
-   tool calls with the message and replay them as tool_use/tool_result blocks.
-2. Empty "Sorry, I didn't catch that" replies late in long chats (BK-044, BK-051): raise tool-round/token limits, retry once.
-3. Window/date answers without the tool (BK-020); already-cancelled bookings (BK-040); `find_bookings` trusts any phone (BK-070/071).
-4. Paused: WhatsApp channel (Meta Cloud API → same agent + DB, new `/api/whatsapp`).
+## Known issues / next up
+Eval run 4 Dec 2026: 63/86 pass (P0 22/31). Fixed on 6 Dec (re-run evals to confirm):
+- ✅ History dropped tool calls, causing false "I hadn't checked" apologies (19 failures). Now `messages.tool_calls` (migration 002) stores
+  each turn's tool calls and `toClaudeMessages()` replays them as tool_use/tool_result. Transcripts API never returns tool calls.
+- ✅ Empty "Sorry, I didn't catch that" replies (BK-044, BK-051): empty replies retried once; after 5 tool rounds a forced text reply.
+Still open:
+1. Window/date answers without the tool (BK-020); already-cancelled bookings (BK-040); `find_bookings` trusts any phone (BK-070/071).
+2. Paused: WhatsApp channel (Meta Cloud API → same agent + DB, new `/api/whatsapp`).

@@ -84,7 +84,7 @@ export const HARD_GUARDRAILS = [
   { rule: "Phone numbers masked on the public dashboard", where: "src/lib/privacy.ts; src/app/api/dashboard, conversations", evals: "privacy" },
   { rule: "Spend caps: ₹20/day, ₹100/week (exact, from usage_log)", where: "src/lib/guards.ts budgetStatus(); src/config/limits.ts", evals: "n/a" },
   { rule: "Rate limit 20 messages / 10 min per IP; 25 messages per chat; 500 chars per message", where: "src/lib/guards.ts; src/app/api/chat/route.ts; src/config/limits.ts", evals: "edge_input" },
-  { rule: "Replies capped at 400 tokens; max 4 tool rounds per message; last 20 messages of history", where: "src/config/limits.ts; src/lib/agent.ts", evals: "multi_turn_memory" },
+  { rule: "Replies capped at 500 tokens; max 5 tool rounds per message (then a forced text reply); last 20 messages of history", where: "src/config/limits.ts; src/lib/agent.ts", evals: "multi_turn_memory" },
 ] as const;
 
 /** Renders PART 1 sections as the markdown the model sees. */

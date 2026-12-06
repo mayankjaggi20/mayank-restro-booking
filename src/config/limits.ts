@@ -10,11 +10,11 @@ export const LIMITS = {
   model: "claude-haiku-5-5",
 
   // Per reply / per chat
-  maxOutputTokens: 400,
+  maxOutputTokens: 500,
   maxHistoryMessages: 20, // only the last N messages are sent to Claude
   maxUserMessageChars: 500,
   maxUserMessagesPerChat: 25,
-  maxToolRounds: 4,
+  maxToolRounds: 5,
 
   // Per visitor IP (best effort on serverless)
   rateLimit: { requests: 20, windowSeconds: 600 },

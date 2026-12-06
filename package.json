@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx tests/booking-logic.test.mts && tsx tests/race-condition.test.mts"
+    "test": "tsx tests/booking-logic.test.mts && tsx tests/race-condition.test.mts && tsx tests/history-replay.test.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

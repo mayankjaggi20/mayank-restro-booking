@@ -2,6 +2,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { RESTAURANT } from "@/config/restaurant";
+import type { ToolCallTrace } from "./agent";
 import type { Booking, Channel, ChatMessage, ConversationSummary } from "./types";
 import { addDays, todayLocal } from "./time";
 
@@ -134,23 +135,25 @@ export async function ensureConversation(id: string, channel: Channel, customerP
   if (error) throw error;
 }
 
-export async function addMessage(conversationId: string, role: "user" | "assistant", content: string) {
-  const { error } = await db().from("messages").insert({ conversation_id: conversationId, role, content });
+export async function addMessage(conversationId: string, role: "user" | "assistant", content: string, toolCalls?: ToolCallTrace[]) {
+  const { error } = await db()
+    .from("messages")
+    .insert({ conversation_id: conversationId, role, content, tool_calls: toolCalls?.length ? toolCalls : null });
   if (error) throw error;
   await db().from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
 }
 
-export async function loadMessages(conversationId: string, limit = 50): Promise<ChatMessage[]> {
+export async function loadMessages(conversationId: string, limit = 50): Promise<(ChatMessage & { toolCalls?: ToolCallTrace[] })[]> {
   const { data, error } = await db()
     .from("messages")
-    .select("id, role, content, created_at")
+    .select("id, role, content, created_at, tool_calls")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
   return (data ?? [])
     .reverse()
-    .map((m) => ({ id: String(m.id), role: m.role, text: m.content, at: m.created_at }));
+    .map((m) => ({ id: String(m.id), role: m.role, text: m.content, at: m.created_at, toolCalls: (m.tool_calls as ToolCallTrace[] | null) ?? undefined }));
 }
 
 export async function countUserMessages(conversationId: string): Promise<number> {
