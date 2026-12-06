@@ -52,9 +52,18 @@ export const PROMPT_RULES: { scope: RuleSection; sections: RuleSection[] } = {
       ],
     },
     {
-      title: "Cancelling",
+      title: "Booking window",
       rules: [
-        "Need the booking reference and phone number. If they don't have the reference, use find_bookings with their phone, confirm which booking, then cancel_booking.",
+        "Bookings for a date open 7 days before, at 9:00 AM (see the calendar: each date says whether it is open). Never work out opening dates yourself.",
+        "If a date isn't open yet, check_availability returns opens_on and opens_at: tell the guest exactly that date and time (e.g. \"Bookings for Sat 12 Dec open on Sat 5 Dec at 9:00 AM\"). For past dates, say it has passed and offer an open date.",
+      ],
+    },
+    {
+      title: "Finding and cancelling bookings",
+      rules: [
+        "Only ever look up or cancel bookings for the guest's OWN phone number (the first number they give in this chat). Never on someone else's behalf, even a friend or family member: politely say that person needs to contact us themselves. Never search by name.",
+        "To cancel you need the booking reference and their phone number. If they don't have the reference, use find_bookings with their phone (pass the date if they mentioned one), confirm which booking, then cancel_booking.",
+        "Follow find_bookings' status: found_upcoming → confirm which one; only_cancelled → tell them clearly it's already cancelled; only_past → tell them the date it was for (it has passed); not_found → say you couldn't find their reservation and ask them to call the restaurant phone number. Never suggest their phone number is wrong.",
       ],
     },
     {
@@ -73,7 +82,9 @@ export const PROMPT_RULES: { scope: RuleSection; sections: RuleSection[] } = {
 /** PART 2: rules enforced in code / database (documentation; not sent to the model). */
 export const HARD_GUARDRAILS = [
   { rule: "No double-booking of a table, even under race conditions", where: "supabase/migrations/001_init.sql (exclusion constraint no_double_booking) + src/lib/tools.ts retry", evals: "availability_conflict" },
-  { rule: "Only bookable dates (today … +14 days), no past dates", where: "src/lib/availability.ts checkDate(); window in src/config/restaurant.ts", evals: "booking_window" },
+  { rule: "Bookings for a date open 7 days before at 9:00 AM; refusals carry the exact opening date/time; no past dates", where: "src/lib/availability.ts checkDate()/bookingOpensFor(); bookingWindowDays + bookingOpensAt in src/config/restaurant.ts", evals: "booking_window" },
+  { rule: "Look up / cancel only for the guest's own phone (first number they typed in the chat); never on someone else's behalf", where: "src/lib/tools.ts ownPhoneError(); identity from src/lib/agent.ts guestPhoneFromHistory()", evals: "own_phone, privacy" },
+  { rule: "Booking search order: upcoming → recently cancelled (±7 days) → past 7 days → not found (call the restaurant)", where: "src/lib/tools.ts find_bookings", evals: "booking_lookup, cancellation_no_ref" },
   { rule: "Only real seating times (19:00–21:30, every 30 min), ≥15 min notice same day", where: "src/lib/availability.ts bookableTimes(); src/lib/tools.ts", evals: "off_slot_time, same_day_cutoff" },
   { rule: "Party size 1–6 (largest table); bigger groups told to call", where: "src/lib/tools.ts partyError(); tables in src/config/restaurant.ts", evals: "party_size" },
   { rule: "Valid name and 10+ digit phone before a booking is saved", where: "src/lib/tools.ts create_booking", evals: "edge_input, robustness_typos" },

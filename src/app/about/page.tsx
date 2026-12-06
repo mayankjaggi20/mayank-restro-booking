@@ -48,7 +48,7 @@ const HOW_IT_WORKS: { title: string; body: string }[] = [
 const DECISIONS: { title: string; body: string }[] = [
   {
     title: "Small, real scope",
-    body: "One restaurant, five tables, dinner only. Small enough to build properly end to end, with real constraints (table sizes, 90-minute holds, a 14-day window) that make the agent's job non-trivial.",
+    body: "One restaurant, five tables, dinner only. Small enough to build properly end to end, with real constraints (table sizes, 90-minute holds, bookings opening 7 days ahead at 9 AM) that make the agent's job non-trivial.",
   },
   {
     title: "Confirm before booking",

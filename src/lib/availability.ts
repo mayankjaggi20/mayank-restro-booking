@@ -1,6 +1,6 @@
 import { RESTAURANT, type Table } from "@/config/restaurant";
 import type { Booking } from "./types";
-import { addDays, fromMinutes, nowMinutesLocal, todayLocal, toMinutes } from "./time";
+import { addDays, formatDate, formatTime, fromMinutes, nowMinutesLocal, todayLocal, toMinutes } from "./time";
 
 /** All seating start times, e.g. ["19:00", "19:30", ... "21:30"]. */
 export function seatingTimes(): string[] {
@@ -33,17 +33,44 @@ export function pickTable(bookings: Booking[], date: string, time: string, party
   return fits[0] ?? null;
 }
 
-export type DateCheck = { ok: true } | { ok: false; reason: string };
+export type DateCheck =
+  | { ok: true }
+  | { ok: false; code: "past"; reason: string }
+  | { ok: false; code: "not_open_yet"; reason: string; opens_on: string; opens_at: string };
 
-/** Is the date inside the booking window (today .. today + window)? */
+/** When bookings for `date` open: N days before, at the opening time (restaurant local). */
+export function bookingOpensFor(date: string): { date: string; time: string } {
+  return { date: addDays(date, -RESTAURANT.bookingWindowDays), time: RESTAURANT.bookingOpensAt };
+}
+
+/** Is the date bookable right now? Not in the past, and its booking window has opened. */
 export function checkDate(date: string, now = new Date()): DateCheck {
   const today = todayLocal(now);
-  const last = addDays(today, RESTAURANT.bookingWindowDays);
-  if (date < today) return { ok: false, reason: "That date is in the past." };
-  if (date > last) {
-    return { ok: false, reason: `We only take bookings up to ${RESTAURANT.bookingWindowDays} days ahead (until ${last}).` };
+  if (date < today) return { ok: false, code: "past", reason: "That date is in the past." };
+  const opens = bookingOpensFor(date);
+  const opened = today > opens.date || (today === opens.date && nowMinutesLocal(now) >= toMinutes(opens.time));
+  if (!opened) {
+    const label = `${formatDate(opens.date)} at ${formatTime(opens.time)}`;
+    return {
+      ok: false,
+      code: "not_open_yet",
+      reason: `Bookings for ${formatDate(date)} open on ${label} (${RESTAURANT.bookingWindowDays} days before).`,
+      opens_on: formatDate(opens.date),
+      opens_at: formatTime(opens.time),
+    };
   }
   return { ok: true };
+}
+
+/** Dates bookable right now (today … the furthest date whose window has opened). */
+export function bookableDates(now = new Date()): string[] {
+  const today = todayLocal(now);
+  const out: string[] = [];
+  for (let i = 0; i <= RESTAURANT.bookingWindowDays; i++) {
+    const d = addDays(today, i);
+    if (checkDate(d, now).ok) out.push(d);
+  }
+  return out;
 }
 
 /** Seating times still bookable on `date` (drops times already past if it's today). */

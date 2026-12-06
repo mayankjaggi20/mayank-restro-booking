@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { LIMITS } from "@/config/limits";
 import { PROMPT_RULES, renderSection } from "@/config/guardrails";
 import { MAX_PARTY_SIZE, RESTAURANT } from "@/config/restaurant";
+import { checkDate } from "./availability";
 import { executeTool, TOOLS, type BookingStore, type ToolContext } from "./tools";
 import type { AgentEvent, Booking, Channel } from "./types";
 import { addDays, formatTime, todayLocal, weekdayName, nowMinutesLocal, fromMinutes } from "./time";
@@ -13,7 +14,7 @@ const STATIC_PROMPT = [
   `## Restaurant facts (do not invent others)
 - Dinner only. Seatings every ${RESTAURANT.slotMinutes} minutes from ${formatTime(RESTAURANT.firstSeating)} to ${formatTime(RESTAURANT.lastSeating)} (last seating). Open every day.
 - ${RESTAURANT.tables.length} tables; the largest seats ${MAX_PARTY_SIZE}. Each booking has the table for ${RESTAURANT.bookingDurationMinutes} minutes.
-- Bookings open up to ${RESTAURANT.bookingWindowDays} days ahead.
+- Booking window: bookings for a date open ${RESTAURANT.bookingWindowDays} days before, at ${formatTime(RESTAURANT.bookingOpensAt)} (e.g. for a Tuesday, from the previous Tuesday ${formatTime(RESTAURANT.bookingOpensAt)}).
 - Address: ${RESTAURANT.info.address}
 - Phone: ${RESTAURANT.info.phone}
 - Menu: ${RESTAURANT.info.menu}
@@ -26,16 +27,30 @@ export const STATIC_PROMPT_FOR_TESTS = STATIC_PROMPT;
 
 function dynamicContext(now: Date): string {
   const today = todayLocal(now);
-  const calendar = Array.from({ length: RESTAURANT.bookingWindowDays + 1 }, (_, i) => {
+  // Two weeks, so relative dates resolve even beyond the window; each date says if it's open yet.
+  const calendar = Array.from({ length: 15 }, (_, i) => {
     const d = addDays(today, i);
     const label = i === 0 ? " (today)" : i === 1 ? " (tomorrow)" : "";
-    return `${weekdayName(d)} ${d}${label}`;
+    const check = checkDate(d, now);
+    const status = check.ok ? "open for booking" : check.code === "not_open_yet" ? `opens ${check.opens_on} at ${check.opens_at}` : "closed";
+    return `${weekdayName(d)} ${d}${label}: ${status}`;
   }).join("\n");
   return `## Right now
 Current time at the restaurant: ${formatTime(fromMinutes(nowMinutesLocal(now)))}, ${weekdayName(today)} ${today}.
 
-## Calendar (bookable dates)
+## Calendar (next two weeks)
 ${calendar}`;
+}
+
+/** The first phone number (10+ digits) the guest typed in this chat: their identity for lookups/cancels. */
+export function guestPhoneFromHistory(history: HistoryItem[]): string | undefined {
+  for (const m of history) {
+    if (m.role !== "user") continue;
+    for (const match of m.text.match(/\+?\d[\d\s-]{8,}\d/g) ?? []) {
+      if (match.replace(/\D/g, "").length >= 10) return match.trim();
+    }
+  }
+  return undefined;
 }
 
 export type HistoryItem = { role: "user" | "assistant"; text: string; toolCalls?: ToolCallTrace[] };
@@ -78,6 +93,8 @@ export type AgentInput = {
   conversationId: string;
   channel: Channel;
   store?: BookingStore;
+  /** The guest's own phone if known from the channel (e.g. WhatsApp sender). Otherwise taken from the chat. */
+  guestPhone?: string;
   now?: Date;
 };
 
@@ -109,6 +126,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
     now,
     events: [],
     store: input.store,
+    guestPhone: input.guestPhone ?? guestPhoneFromHistory(input.history),
   };
 
   const messages: Anthropic.MessageParam[] = toClaudeMessages(input.history);

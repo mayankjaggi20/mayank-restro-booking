@@ -23,8 +23,10 @@ export const RESTAURANT = {
   slotMinutes: 30,
   bookingDurationMinutes: 90,
 
-  // How far ahead guests can book.
-  bookingWindowDays: 14,
+  // Booking window: bookings for a date open exactly this many days before, at this local time.
+  // e.g. 7 + "09:00": bookings for Tue 8 Dec open on Tue 1 Dec at 9:00 AM.
+  bookingWindowDays: 7,
+  bookingOpensAt: "09:00",
 
   // Facts the agent may share. Sample content: edit freely.
   info: {

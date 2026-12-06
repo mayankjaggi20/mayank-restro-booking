@@ -72,7 +72,7 @@ A typical booking conversation costs roughly ₹0.2–0.5 on Haiku 5.5. Every Cl
 ## Changing the restaurant
 
 Everything is in `src/config/restaurant.ts`: name, tables and seats, first/last seating, slot length,
-booking duration (90 min), booking window (14 days), address, menu highlights and policies.
+booking duration (90 min), booking window (opens 7 days before at 9:00 AM), address and policies.
 
 ## Roadmap
 

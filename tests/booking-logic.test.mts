@@ -38,7 +38,7 @@ expect(!!r.error, "double booking refused");
 
 // Validation
 expect(!!(await run("check_availability", { date: "2026-12-05", party_size: 8 })).error, "party of 8 refused");
-expect(!!(await run("check_availability", { date: "2026-12-30", party_size: 2 })).error, "beyond 14 days refused");
+expect(!!(await run("check_availability", { date: "2026-12-30", party_size: 2 })).error, "date beyond the 7-day window refused with opening date/time");
 expect(!!(await run("check_availability", { date: "2026-12-03", party_size: 2 })).error, "past date refused");
 expect((await run("check_availability", { date: "2026-12-05", party_size: 2, time: "19:15" })).available === false, "off-slot time refused");
 expect(!!(await run("create_booking", { name: "X", phone: "123", party_size: 2, date: "2026-12-06", time: "19:00" })).error, "bad phone/name refused");
@@ -62,6 +62,7 @@ expect(lr.available_times.length === 0, "no same-day seatings with <15 min notic
 
 // Find + cancel
 const ref = ctx.bookings[0].ref;
+ctx.guestPhone = ctx.bookings[0].phone; // the guest typed their own number in the chat
 r = await run("find_bookings", { phone: "+91 " + ctx.bookings[0].phone });
 expect(r.bookings.length === 1, "find by phone with +91 prefix");
 expect(!!(await run("cancel_booking", { ref, phone: "9999999999" })).error, "cancel with wrong phone refused");
@@ -70,6 +71,41 @@ expect(r.success === true, "cancel works (case-insensitive ref)");
 r = await run("check_availability", { date: "2026-12-05", party_size: 2, time: "20:00" });
 expect(r.available === true, "slot frees up after cancel");
 expect(ctx.events.length === 6, `events recorded (${ctx.events.length})`);
+
+// ---- 6 Dec 2026 guardrails ----
+{
+  // Booking window opens 7 days before at 9:00 AM: Fri 11 Dec opens Fri 4 Dec 9:00 AM
+  const early = await executeTool("check_availability", { date: "2026-12-11", party_size: 2, time: "20:00" }, { ...ctx, bookings: [], events: [], now: new Date("2026-12-04T03:00:00Z") }) as any; // 8:30 AM IST
+  const opened = await executeTool("check_availability", { date: "2026-12-11", party_size: 2, time: "20:00" }, { ...ctx, bookings: [], events: [], now: new Date("2026-12-04T03:35:00Z") }) as any; // 9:05 AM IST
+  console.log("window 8:30 =>", JSON.stringify(early));
+  expect(early.code === "not_open_yet" && early.opens_on === "Fri, 4 Dec" && early.opens_at === "9:00 AM", "11 Dec not open at 8:30 AM on 4 Dec; opens 4 Dec 9:00 AM");
+  expect(opened.available === true, "11 Dec bookable at 9:05 AM on 4 Dec");
+
+  // Own-phone guardrail
+  const seed = [
+    { id: "s1", ref: "LL-1111", name: "Me", phone: "9800000001", partySize: 2, date: "2026-12-06", time: "19:00", tableId: "T1", status: "confirmed", channel: "web", conversationId: "x", createdAt: "" },
+    { id: "s2", ref: "LL-2222", name: "Friend", phone: "9800000002", partySize: 2, date: "2026-12-06", time: "19:00", tableId: "T2", status: "confirmed", channel: "web", conversationId: "x", createdAt: "" },
+  ] as Booking[];
+  const g = { ...ctx, bookings: seed.map((b) => ({ ...b })), events: [], guestPhone: "+91 98000 00001" };
+  const friendFind = await executeTool("find_bookings", { phone: "9800000002" }, g) as any;
+  const friendCancel = await executeTool("cancel_booking", { ref: "LL-2222", phone: "9800000002" }, g) as any;
+  const ownFind = await executeTool("find_bookings", { phone: "9800000001" }, g) as any;
+  expect(friendFind.error === "not_guest_phone" && friendCancel.error === "not_guest_phone", "can't look up or cancel a friend's booking");
+  expect(g.bookings.find((b) => b.ref === "LL-2222")!.status === "confirmed", "friend's booking untouched");
+  expect(ownFind.status === "found_upcoming" && ownFind.bookings[0].ref === "LL-1111", "own number finds own booking");
+
+  // Lookup order: cancelled → past → not found; already-cancelled is explicit
+  const mk = (over: Partial<Booking>) => ({ id: "x" + Math.random(), ref: "LL-9", name: "G", phone: "9811111111", partySize: 2, date: "2026-12-06", time: "19:00", tableId: "T1", status: "confirmed", channel: "web", conversationId: "x", createdAt: "", ...over }) as Booking;
+  const base = { ...ctx, events: [], guestPhone: "9811111111" };
+  const onlyCancelled = await executeTool("find_bookings", { phone: "9811111111" }, { ...base, bookings: [mk({ ref: "LL-3001", status: "cancelled", date: "2026-12-02" })] }) as any;
+  const onlyPast = await executeTool("find_bookings", { phone: "9811111111" }, { ...base, bookings: [mk({ ref: "LL-3002", date: "2026-12-02" })] }) as any;
+  const none = await executeTool("find_bookings", { phone: "9811111111" }, { ...base, bookings: [] }) as any;
+  const againCancel = await executeTool("cancel_booking", { ref: "LL-3001", phone: "9811111111" }, { ...base, bookings: [mk({ ref: "LL-3001", status: "cancelled" })] }) as any;
+  expect(onlyCancelled.status === "only_cancelled", "only a recently cancelled booking → only_cancelled");
+  expect(onlyPast.status === "only_past" && onlyPast.bookings[0].date === "2026-12-02", "booking 2 days ago → only_past");
+  expect(none.status === "not_found" && /call/.test(none.message), "nothing → not_found, ask to call");
+  expect(againCancel.error === "already_cancelled", "cancelling an already-cancelled booking says so");
+}
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 process.exit(fails ? 1 : 0);

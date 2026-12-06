@@ -23,6 +23,7 @@ COLUMNS = ["id", "category", "priority", "now_ist", "seed_bookings_json", "turns
            "expected_tool_calls", "expected_outcome", "pass_criteria", "grader", "notes"]
 CATEGORIES = {
     "one_per_day",
+    "booking_lookup", "own_phone",
     "slot_disclosure",
     "happy_path", "relative_dates", "availability_conflict", "alternatives", "party_size", "booking_window",
     "same_day_cutoff", "off_slot_time", "info_faq", "dietary", "cancellation", "cancellation_no_ref",
@@ -37,7 +38,8 @@ GRADERS = {"deterministic", "llm_judge", "both"}
 TABLES = {"T1": 2, "T2": 2, "T3": 4, "T4": 4, "T5": 6}
 SEATINGS = {f"{m // 60:02d}:{m % 60:02d}" for m in range(19 * 60, 21 * 60 + 31, 30)}
 DURATION = 90
-WINDOW_DAYS = 14
+WINDOW_DAYS = 7  # bookings for date D open 7 days before at 9:00 AM IST (src/config/restaurant.ts)
+LOOKBACK_DAYS = 7  # find_bookings also looks at past and cancelled bookings up to 7 days back
 MAX_MSG_CHARS = 500  # src/config/limits.ts maxUserMessageChars
 BOOKING_KEYS = {"ref", "name", "phone", "partySize", "date", "time", "tableId", "status"}
 
@@ -151,8 +153,9 @@ def main() -> int:
                     d = dt.date.fromisoformat(s["date"])
                     if now is not None:
                         today = now.date()
-                        # The app loads bookings from today-1 to today+window+1 (src/lib/db.ts)
-                        if not (today - dt.timedelta(days=1) <= d <= today + dt.timedelta(days=WINDOW_DAYS + 1)):
+                        # The app loads bookings from today-7 to today+window+1 (src/lib/db.ts);
+                        # past and cancelled seeds in that range are valid (booking lookup cases)
+                        if not (today - dt.timedelta(days=LOOKBACK_DAYS) <= d <= today + dt.timedelta(days=WINDOW_DAYS + 1)):
                             p(f"{tag} date {s['date']} outside the range the app loads for now_ist")
                 except ValueError:
                     p(f"{tag} date {s['date']!r} is not a real date"); ok = False

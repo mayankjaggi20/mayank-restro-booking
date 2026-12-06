@@ -61,14 +61,14 @@ function toBooking(r: BookingRow): Booking {
   };
 }
 
-/** Bookings from yesterday through the end of the booking window (enough for availability checks). */
+/** Bookings from a week ago through the booking window + a margin (availability checks and booking lookups). */
 export async function loadUpcomingBookings(): Promise<Booking[]> {
   const today = todayLocal();
   const { data, error } = await db()
     .from("bookings")
     .select(BOOKING_COLS)
-    .gte("booking_date", addDays(today, -1))
-    .lte("booking_date", addDays(today, RESTAURANT.bookingWindowDays + 1))
+    .gte("booking_date", addDays(today, -7)) // past week: lets find_bookings spot past/cancelled bookings
+    .lte("booking_date", addDays(today, RESTAURANT.bookingWindowDays + 8))
     .order("booking_date")
     .order("start_time");
   if (error) throw error;

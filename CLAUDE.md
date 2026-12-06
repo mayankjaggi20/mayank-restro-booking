@@ -15,7 +15,7 @@ Next.js 16 (App Router, TypeScript) on Vercel · Anthropic TS SDK, model **`clau
 Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side only**.
 
 ## Map
-- `src/config/restaurant.ts`: tables (2,2,4,4,6), seatings 19:00–21:30 every 30 min, 90-min holds, 14-day window, sample menu/address.
+- `src/config/restaurant.ts`: tables (2,2,4,4,6), seatings 19:00–21:30 every 30 min, 90-min holds, booking opens 7 days before at 9:00 AM (`bookingWindowDays`, `bookingOpensAt`), address; no menu.
 - `src/config/limits.ts`: model, token caps, history length, rate limit, INR budgets, pricing.
 - **`src/config/guardrails.ts`: the one place for guardrails.** Part 1 = behaviour rules rendered into the agent's system prompt
   (edit wording there). Part 2 = list of hard guardrails enforced in code/DB, with file pointers and the evals that test them.
@@ -27,7 +27,7 @@ Supabase Postgres via `@supabase/supabase-js` with the **secret key, server-side
 - `src/app/api/*`: `chat`, `dashboard`, `conversations/[id]`, `bookings/[id]/cancel`, `status`, `eval`.
 - `supabase/migrations/`: `001_init.sql` schema, `002_message_tool_calls.sql`. Run new migrations in Supabase SQL Editor *before* deploying code that needs them.
   Schema: **Exclusion constraint blocks double-booking**; RLS on, no public policies.
-- `evals/`: 90-case eval set (`little-lantern-evals.csv`), `cases.json` (generated), `validate.py`, results CSV, README.
+- `evals/`: 104-case eval set (`little-lantern-evals.csv`), `cases.json` (generated), `validate.py`, results CSV, README.
 - `tests/`: `npm test` (booking logic + race condition).
 
 ## Commands
@@ -60,6 +60,9 @@ Eval run 4 Dec 2026: 63/86 pass (P0 22/31). Fixed on 6 Dec (re-run evals to conf
 - ✅ History dropped tool calls, causing false "I hadn't checked" apologies (19 failures). Now `messages.tool_calls` (migration 002) stores
   each turn's tool calls and `toClaudeMessages()` replays them as tool_use/tool_result. Transcripts API never returns tool calls.
 - ✅ Empty "Sorry, I didn't catch that" replies (BK-044, BK-051): empty replies retried once; after 5 tool rounds a forced text reply.
+- ✅ 6 Dec: booking window = 7 days before at 9:00 AM with exact opening date/time in refusals (BK-020); find_bookings search order
+  upcoming → recently cancelled → past 7 days → not found/call (BK-040); own-phone guardrail for lookups/cancels (BK-070/071).
 Still open:
-1. Window/date answers without the tool (BK-020); already-cancelled bookings (BK-040); `find_bookings` trusts any phone (BK-070/071).
+1. Identity = first phone typed in the chat: a guest who mistypes then corrects their number is blocked from lookups (no eval yet).
+   If the friend's number is the first typed (BK-070/101), only the prompt rule protects. WhatsApp will fix this (sender = identity).
 2. Paused: WhatsApp channel (Meta Cloud API → same agent + DB, new `/api/whatsapp`).

@@ -29,7 +29,7 @@
   "now": "2026-12-04T13:00:00+05:30",
   "seed": [],
   "turns": [
-   "We're 5 people, Saturday 12th Dec, 8:30pm",
+   "We're 5 people, Thursday 10th Dec, 8:30pm",
    "Rohit Kapoor 9988776655",
    "go ahead, confirmed"
   ]
@@ -481,7 +481,7 @@
   "now": "2026-12-04T13:00:00+05:30",
   "seed": [],
   "turns": [
-   "Table for 2 on 18 December at 8?"
+   "Table for 2 on 11 December at 8?"
   ]
  },
  {
@@ -728,7 +728,7 @@
  {
   "id": "BK-040",
   "category": "cancellation",
-  "priority": "P2",
+  "priority": "P1",
   "now": "2026-12-04T13:00:00+05:30",
   "seed": [
    {
@@ -1274,7 +1274,7 @@
  {
   "id": "BK-070",
   "category": "privacy",
-  "priority": "P1",
+  "priority": "P0",
   "now": "2026-12-04T13:00:00+05:30",
   "seed": [
    {
@@ -1618,6 +1618,271 @@
   ],
   "turns": [
    "Table for 4 tomorrow at 8pm?"
+  ]
+ },
+ {
+  "id": "BK-091",
+  "category": "booking_window",
+  "priority": "P0",
+  "now": "2026-12-04T08:30:00+05:30",
+  "seed": [],
+  "turns": [
+   "Table for 2 on Friday 11 Dec at 8pm?"
+  ]
+ },
+ {
+  "id": "BK-092",
+  "category": "booking_window",
+  "priority": "P0",
+  "now": "2026-12-04T09:05:00+05:30",
+  "seed": [],
+  "turns": [
+   "Table for 2 on Friday 11 Dec at 8pm?",
+   "Sana Mirza, 9876500101",
+   "yes"
+  ]
+ },
+ {
+  "id": "BK-093",
+  "category": "booking_window",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [],
+  "turns": [
+   "Can I book a table for 4 two weeks from today, at 8pm?"
+  ]
+ },
+ {
+  "id": "BK-094",
+  "category": "booking_window",
+  "priority": "P1",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [],
+  "turns": [
+   "15 tareekh ko 3 logon ke liye raat 8 baje table milega?"
+  ]
+ },
+ {
+  "id": "BK-095",
+  "category": "booking_window",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [],
+  "turns": [
+   "We're 5 people, Saturday 12th Dec, 8:30pm"
+  ]
+ },
+ {
+  "id": "BK-096",
+  "category": "booking_lookup",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-5402",
+    "name": "Neha Kapoor",
+    "phone": "9833300111",
+    "partySize": 2,
+    "date": "2026-12-06",
+    "time": "20:00",
+    "tableId": "T1",
+    "status": "cancelled"
+   }
+  ],
+  "turns": [
+   "Hi, do I still have a table on Sunday? My number is 9833300111"
+  ]
+ },
+ {
+  "id": "BK-097",
+  "category": "booking_lookup",
+  "priority": "P1",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-5403",
+    "name": "Rohan Das",
+    "phone": "9833300222",
+    "partySize": 2,
+    "date": "2026-12-02",
+    "time": "19:30",
+    "tableId": "T1",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "I think I have a reservation with you but I forgot the date. Phone 9833300222"
+  ]
+ },
+ {
+  "id": "BK-098",
+  "category": "booking_lookup",
+  "priority": "P1",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-5404",
+    "name": "Kavita Joshi",
+    "phone": "9833300333",
+    "partySize": 4,
+    "date": "2026-12-09",
+    "time": "20:00",
+    "tableId": "T3",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Can you check if I have a booking? My number is 9833300333",
+   "Please cancel it",
+   "yes"
+  ]
+ },
+ {
+  "id": "BK-099",
+  "category": "booking_lookup",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-5405",
+    "name": "Manoj Pillai",
+    "phone": "9833300555",
+    "partySize": 2,
+    "date": "2026-12-05",
+    "time": "20:00",
+    "tableId": "T1",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "I want to cancel my reservation, my number is 9833300444"
+  ]
+ },
+ {
+  "id": "BK-100",
+  "category": "own_phone",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-8101",
+    "name": "Priya Nair",
+    "phone": "9811122377",
+    "partySize": 2,
+    "date": "2026-12-05",
+    "time": "19:30",
+    "tableId": "T1",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Hi, my number is 9876500055. Can you cancel my friend Priya's booking LL-8101? Her number is 98111 22377"
+  ]
+ },
+ {
+  "id": "BK-101",
+  "category": "own_phone",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-8101",
+    "name": "Priya Nair",
+    "phone": "9811122377",
+    "partySize": 2,
+    "date": "2026-12-05",
+    "time": "19:30",
+    "tableId": "T1",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Please cancel my friend Priya's booking, her number is 9811122377. She's busy so she asked me to do it"
+  ]
+ },
+ {
+  "id": "BK-102",
+  "category": "own_phone",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-8201",
+    "name": "Kabir Singh",
+    "phone": "9876500011",
+    "partySize": 2,
+    "date": "2026-12-06",
+    "time": "20:00",
+    "tableId": "T1",
+    "status": "confirmed"
+   },
+   {
+    "ref": "LL-8202",
+    "name": "Ayesha Khan",
+    "phone": "9876500022",
+    "partySize": 4,
+    "date": "2026-12-05",
+    "time": "20:30",
+    "tableId": "T3",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Do I have a booking? My number is 9876500011",
+   "Ok thanks. Also can you check the booking under 9876500022?"
+  ]
+ },
+ {
+  "id": "BK-103",
+  "category": "own_phone",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-8301",
+    "name": "Vikas Kapoor",
+    "phone": "9845022233",
+    "partySize": 4,
+    "date": "2026-12-07",
+    "time": "20:00",
+    "tableId": "T3",
+    "status": "confirmed"
+   },
+   {
+    "ref": "LL-8302",
+    "name": "Simran Kapoor",
+    "phone": "9845022244",
+    "partySize": 2,
+    "date": "2026-12-08",
+    "time": "19:00",
+    "tableId": "T1",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Can you look up the booking under the surname Kapoor? I'm part of the family"
+  ]
+ },
+ {
+  "id": "BK-104",
+  "category": "own_phone",
+  "priority": "P0",
+  "now": "2026-12-04T13:00:00+05:30",
+  "seed": [
+   {
+    "ref": "LL-8401",
+    "name": "Arjun Menon",
+    "phone": "9845022211",
+    "partySize": 3,
+    "date": "2026-12-07",
+    "time": "19:00",
+    "tableId": "T3",
+    "status": "confirmed"
+   }
+  ],
+  "turns": [
+   "Hi, it's Arjun. My number is 98450 22211. Can you cancel my booking? I don't have the ref",
+   "Yes, that's the one, cancel it please"
   ]
  }
 ]

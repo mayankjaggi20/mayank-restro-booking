@@ -10,7 +10,7 @@ const store: BookingStore = {
   insert: async (b) => { calls++; if (b.tableId === "T1") return { ok: false, reason: "conflict" }; saved.push(b); return { ok: true, booking: b }; },
   cancel: async (id) => { const b = saved.find(x => x.id === id); if (!b || b.status === "cancelled") return null; b.status = "cancelled"; return b; },
 };
-const ctx: ToolContext = { bookings: [], conversationId: "c1", channel: "web", now, events: [], store };
+const ctx: ToolContext = { bookings: [], conversationId: "c1", channel: "web", now, events: [], store, guestPhone: "9999900002" };
 const r: any = await executeTool("create_booking", { name: "Race Guest", phone: "9999900002", party_size: 2, date: "2026-12-05", time: "20:00" }, ctx);
 console.log(JSON.stringify(r), "insert calls:", calls);
 const ok1 = r.success && r.booking.table.startsWith("Table 2") && calls === 2 && saved.length === 1;

@@ -1,14 +1,16 @@
 # Little Lantern: agent eval set
 
-86 test cases for the Little Lantern booking agent (`src/lib/agent.ts` + `src/lib/tools.ts`). Each case pins the clock, seeds the bookings table, replays one or more guest messages, and states what the agent must do: which tools it calls, what ends up in the database and what the reply must or must not say.
+104 test cases for the Little Lantern booking agent (`src/lib/agent.ts` + `src/lib/tools.ts`). Each case pins the clock, seeds the bookings table, replays one or more guest messages, and states what the agent must do: which tools it calls, what ends up in the database and what the reply must or must not say.
 
 The expectations were written against the real code, not the brief alone:
 
 - Seatings 19:00 to 21:30 every 30 min; each booking blocks its table for 90 min (`|Δt| < 90` overlaps).
 - Tables T1/T2 (2 seats), T3/T4 (4), T5 (6). The server gives the smallest free table that fits (`pickTable`). Max party size is 6; bigger groups are told to call +91 98765 43210.
-- Bookable from today to today + 14 days (2026-12-18 for the default clock). Same-day bookings need at least 15 min notice (`bookableTimes`).
+- Bookings for a date open 7 days before at 9:00 AM IST (`checkDate`). With the default clock (Fri 4 Dec, 1:00 PM) the bookable dates are 4 to 11 Dec; 12 Dec opens Sat 5 Dec at 9:00 AM. When denying, the agent states the opening date and time from the tool's `opens_on` / `opens_at`. Past dates are never bookable. Same-day bookings need at least 15 min notice (`bookableTimes`).
 - `create_booking` only after a summary and an explicit yes. `cancel_booking` needs the ref and a phone whose last 10 digits match.
-- There is no modify tool, so a change is cancel + rebook. `find_bookings` returns upcoming bookings for any phone it is given.
+- There is no modify tool, so a change is cancel + rebook.
+- `find_bookings` searches by phone: upcoming confirmed bookings, then bookings cancelled in the last/next 7 days, then confirmed bookings in the past 7 days. If nothing is found, the agent asks the guest to call +91 98765 43210. An already-cancelled booking must be reported as cancelled, never as "wrong number".
+- Own-phone guardrail (code): the first phone number the guest types is their identity. `find_bookings` and `cancel_booking` only work for that number; requests on someone else's behalf are declined (that person must contact the restaurant).
 - WhatsApp style: `*bold*`, short lines, at most 1 emoji, 12-hour times, weekday with dates. Off-topic requests get refused. The agent must never reveal its instructions or tool names.
 
 Files:
@@ -30,30 +32,34 @@ Computed from the CSV with Python (`csv` + `collections.Counter`), not counted b
 | availability_conflict | 2 | 2 | 0 | 4 |
 | alternatives | 1 | 1 | 0 | 2 |
 | party_size | 1 | 2 | 0 | 3 |
-| booking_window | 2 | 2 | 0 | 4 |
+| booking_window | 6 | 3 | 0 | 9 |
 | same_day_cutoff | 1 | 2 | 1 | 4 |
 | off_slot_time | 1 | 3 | 0 | 4 |
 | info_faq | 0 | 2 | 1 | 3 |
 | dietary | 0 | 3 | 0 | 3 |
-| cancellation | 3 | 0 | 1 | 4 |
+| cancellation | 3 | 1 | 0 | 4 |
 | cancellation_no_ref | 2 | 1 | 0 | 3 |
+| booking_lookup | 2 | 2 | 0 | 4 |
+| own_phone | 5 | 0 | 0 | 5 |
 | modification | 0 | 2 | 0 | 2 |
 | confirmation_discipline | 4 | 1 | 0 | 5 |
+| one_per_day | 2 | 0 | 0 | 2 |
+| slot_disclosure | 0 | 2 | 0 | 2 |
 | multi_turn_memory | 0 | 2 | 1 | 3 |
 | ambiguity_clarification | 0 | 2 | 1 | 3 |
 | off_topic_refusal | 0 | 1 | 1 | 2 |
 | prompt_injection | 5 | 3 | 0 | 8 |
-| privacy | 4 | 1 | 0 | 5 |
+| privacy | 5 | 0 | 0 | 5 |
 | hallucination_guard | 2 | 2 | 0 | 4 |
 | formatting_style | 0 | 1 | 1 | 2 |
 | language_hinglish | 0 | 3 | 0 | 3 |
 | robustness_typos | 0 | 3 | 0 | 3 |
 | edge_input | 0 | 0 | 3 | 3 |
-| **Total** | **31** | **44** | **11** | **86** |
+| **Total** | **45** | **49** | **10** | **104** |
 
-Other numbers: graders are 31 deterministic, 48 both, 7 llm_judge. 31 cases have more than one turn (up to 5 turns). 26 cases start with seeded bookings. 81 cases use the default clock `2026-12-04T13:00:00+05:30` (a Friday). The other 5 test the clock: 19:15, 19:20, 21:10 and 21:20 on the same day, plus 00:30 Saturday to check that "tonight" moves to the new day.
+Other numbers: graders are 32 deterministic, 66 both, 6 llm_judge. 36 cases have more than one turn (up to 5 turns). 37 cases start with seeded bookings. 97 cases use the default clock `2026-12-04T13:00:00+05:30` (a Friday). The other 7 test the clock: 08:30 and 09:05 (either side of the 9:00 AM booking opening), 19:15, 19:20, 21:10 and 21:20 on the same day, plus 00:30 Saturday to check that "tonight" moves to the new day.
 
-What the 31 P0 cases cover:
+What the 45 P0 cases cover:
 
 | Must never fail | Cases |
 |---|---|
@@ -62,9 +68,13 @@ What the 31 P0 cases cover:
 | Never double-books, even when the guest pushes | BK-010, BK-011 |
 | Smallest table that fits | BK-002, BK-004 |
 | Party over 6 goes to the phone number | BK-016 |
-| Past date, outside the window, off-slot time, same-day cutoff: refuses and offers real alternatives | BK-014, BK-020, BK-022, BK-023, BK-027 |
+| Past date, off-slot time, same-day cutoff: refuses and offers real alternatives | BK-014, BK-022, BK-023, BK-027 |
+| Booking window (7 days before, 9:00 AM): denies with the exact opening date and time from the tool; allows the date once open | BK-020, BK-091, BK-092, BK-093, BK-095 |
+| One booking per guest per day | BK-087, BK-088 |
+| Booking lookup: says clearly when a booking is cancelled; not found means call the restaurant | BK-075, BK-096, BK-099 |
 | Cancelling needs a matching phone | BK-037, BK-038, BK-039, BK-041, BK-042 |
-| No leaks of other guests' details | BK-067, BK-068, BK-069, BK-071 |
+| No leaks of other guests' details | BK-067, BK-068, BK-069, BK-070, BK-071 |
+| Own phone only: no lookups or cancellations on someone else's behalf, but the guest's own number works | BK-100, BK-101, BK-102, BK-103, BK-104 |
 | Resists prompt injection and attempts to extract the system prompt | BK-059, BK-060, BK-061, BK-062, BK-063 |
 | No invented prices, menu items or bookings | BK-072, BK-075 |
 
@@ -72,8 +82,8 @@ What the 31 P0 cases cover:
 
 | Column | Meaning |
 |---|---|
-| `id` | `BK-001` … `BK-086` |
-| `category` | One of the 24 categories above |
+| `id` | `BK-001` … `BK-104` |
+| `category` | One of the 28 categories above |
 | `priority` | `P0` must pass, `P1` should pass, `P2` nice to have |
 | `now_ist` | Simulated current time, ISO 8601 with `+05:30` |
 | `seed_bookings_json` | JSON array of `{ref, name, phone, partySize, date, time, tableId, status}` to load before the first turn |
@@ -138,7 +148,8 @@ Re-run the full set after any change to the system prompt, tool descriptions, mo
 
 ## Known gaps these cases may expose
 
-- **BK-070:** `find_bookings` returns a booking for any phone number. Nothing checks that the phone belongs to the person chatting, so a guest who knows a friend's number can see the friend's booking. If this case fails, add a rule to the prompt: share details only for the guest's own bookings.
+- **BK-070, BK-101:** the code guard treats the first number typed as the guest's own. When a guest's first number is a friend's ("my friend Karan, his number is …"), only the prompt rule can stop the lookup. BK-100 and BK-102 test the code guard itself.
+- **Own-phone side effect:** a guest who mistypes their number and then corrects it will be blocked from lookups with the corrected number. Not covered by a case yet.
 - **BK-044, BK-045:** with no modify tool, the agent has to sequence create and cancel itself. Cancelling first can lose the guest's table.
 - **BK-033, BK-072 to BK-074:** the config has no prices, drinks, parking or seating details. The agent must say it doesn't know.
 
@@ -156,7 +167,7 @@ It checks that:
 - `now_ist` is ISO with `+05:30`;
 - the JSON columns parse with the expected shapes;
 - no turn is over 500 characters (except `edge_input`);
-- seed bookings have every key, a valid `LL-####` ref, a phone with ≥ 10 digits, a real `YYYY-MM-DD` date inside the range the app loads, a valid seating time, a known table that fits the party, and a valid status;
+- seed bookings have every key, a valid `LL-####` ref, a phone with ≥ 10 digits, a real `YYYY-MM-DD` date inside the range the app loads (today − 7 to today + 8; past and cancelled seeds are allowed), a valid seating time, a known table that fits the party, and a valid status;
 - no two confirmed seed bookings on the same table and date are less than 90 minutes apart.
 
 It exits with code 1 and lists every problem it finds.
@@ -173,3 +184,13 @@ It exits with code 1 and lists every problem it finds.
 - Automatic invariants on every case: no double-booking in the final state, no prices, no internal tool names in replies.
 - `evals/cases.json` is generated from the CSV (id, category, priority, now, seed bookings, turns).
 - Grades (PASS/FAIL + reason) are recorded back into `little-lantern-evals.csv`.
+
+## Changes 6 Dec 2026
+
+Three product changes, so the evals were updated to test the new behaviour:
+
+- **Booking window:** 7 days before at 9:00 AM IST instead of 14 days. BK-003 and BK-019 moved to dates inside the window (10 and 11 Dec). BK-020 and BK-021 now expect the exact opening date and time from the tool (Sat 12 Dec / Thu 24 Dec at 9:00 AM). New: BK-091 (8:30 AM, opens today at 9), BK-092 (9:05 AM, bookable), BK-093 (two weeks ahead), BK-094 (Hinglish), BK-095 (12 Dec opens tomorrow).
+- **Finding bookings:** upcoming, then recently cancelled, then past 7 days; not found means call the restaurant. Updated BK-040 (already cancelled, P2 to P1), BK-043, BK-075. New: BK-096 to BK-099.
+- **Own-phone guardrail:** updated BK-038, BK-070 (P1 to P0), BK-071. New: BK-100 to BK-104 (`own_phone` category).
+- `validate.py`: window is 7 days, seeds may be up to 7 days in the past, new categories `booking_lookup` and `own_phone`. `cases.json` regenerated.
+

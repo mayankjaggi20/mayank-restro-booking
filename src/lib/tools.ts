@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { MAX_PARTY_SIZE, RESTAURANT } from "@/config/restaurant";
 import type { AgentEvent, Booking, Channel } from "./types";
 import { availableTimes, bookableTimes, checkDate, nearestAlternatives, pickTable } from "./availability";
-import { formatDate, formatTime, isValidDateString, isValidTimeString } from "./time";
+import { addDays, formatDate, formatTime, isValidDateString, isValidTimeString, todayLocal } from "./time";
 
 export const TOOLS: Anthropic.Tool[] = [
   {
@@ -38,10 +38,14 @@ export const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "find_bookings",
-    description: "Find a guest's upcoming confirmed bookings by phone number.",
+    description:
+      "Find the guest's bookings by THEIR OWN phone number. Searches upcoming bookings, then recently cancelled ones, then the past 7 days. Pass `date` if the guest mentioned one.",
     input_schema: {
       type: "object",
-      properties: { phone: { type: "string" } },
+      properties: {
+        phone: { type: "string", description: "The guest's own phone number" },
+        date: { type: "string", description: "Optional YYYY-MM-DD if the guest mentioned the booking date" },
+      },
       required: ["phone"],
     },
   },
@@ -72,6 +76,11 @@ export type ToolContext = {
   events: AgentEvent[];
   /** Where bookings are saved. Omitted in tests (in-memory only). */
   store?: BookingStore;
+  /**
+   * The guest's own phone number: the first one they typed in this chat (or the WhatsApp sender).
+   * find_bookings / cancel_booking only work for this number, never on someone else's behalf.
+   */
+  guestPhone?: string;
 };
 
 type Input = Record<string, unknown>;
@@ -82,6 +91,21 @@ const samePhone = (a: string, b: string) => {
   const y = digits(b);
   return x.length >= 10 && y.length >= 10 && x.slice(-10) === y.slice(-10);
 };
+
+/** Guardrail: lookups and cancellations only for the guest's own number (first one they gave in this chat). */
+function ownPhoneError(phone: unknown, ctx: ToolContext): unknown | null {
+  if (!ctx.guestPhone) {
+    return { error: "need_guest_phone", message: "Ask the guest for THEIR OWN phone number first (the one used to book)." };
+  }
+  if (!samePhone(String(phone), ctx.guestPhone)) {
+    return {
+      error: "not_guest_phone",
+      message:
+        "Only the guest's own number (the first one they gave in this chat) can be used. Politely explain you can't look up or change someone else's booking; that person needs to contact us themselves.",
+    };
+  }
+  return null;
+}
 
 function newRef(existing: Booking[]): string {
   const used = new Set(existing.map((b) => b.ref));
@@ -109,6 +133,7 @@ function describe(b: Booking) {
     date: b.date,
     date_label: formatDate(b.date),
     time: formatTime(b.time),
+    status: b.status,
     table: table ? `${table.label} (${table.seats} seats)` : b.tableId,
     notes: b.notes ?? null,
   };
@@ -120,7 +145,7 @@ export async function executeTool(name: string, input: Input, ctx: ToolContext):
       const { date, party_size, time } = input;
       if (!isValidDateString(date)) return { error: "date must be YYYY-MM-DD" };
       const dateCheck = checkDate(date, ctx.now);
-      if (!dateCheck.ok) return { error: dateCheck.reason };
+      if (!dateCheck.ok) return { error: dateCheck.reason, ...dateCheck };
       const pErr = partyError(party_size);
       if (pErr) return { error: pErr };
       const size = party_size as number;
@@ -159,7 +184,7 @@ export async function executeTool(name: string, input: Input, ctx: ToolContext):
       if (!isValidDateString(date)) return { error: "date must be YYYY-MM-DD" };
       if (!isValidTimeString(time)) return { error: "time must be HH:MM 24h" };
       const dateCheck = checkDate(date, ctx.now);
-      if (!dateCheck.ok) return { error: dateCheck.reason };
+      if (!dateCheck.ok) return { error: dateCheck.reason, ...dateCheck };
       const pErr = partyError(party_size);
       if (pErr) return { error: pErr };
       if (!bookableTimes(date, ctx.now).includes(time)) return { error: "That is not a bookable seating time." };
@@ -217,21 +242,59 @@ export async function executeTool(name: string, input: Input, ctx: ToolContext):
     }
 
     case "find_bookings": {
-      const { phone } = input;
+      const { phone, date } = input;
       if (digits(phone).length < 10) return { error: "Need a valid phone number." };
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: RESTAURANT.timezone }).format(ctx.now);
-      const found = ctx.bookings
-        .filter((b) => b.status === "confirmed" && b.date >= today && samePhone(b.phone, String(phone)))
-        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
-        .map(describe);
-      return { bookings: found };
+      const guard = ownPhoneError(phone, ctx);
+      if (guard) return guard;
+
+      const today = todayLocal(ctx.now);
+      const mine = ctx.bookings
+        .filter((b) => samePhone(b.phone, String(phone)))
+        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      const NOT_FOUND = {
+        status: "not_found",
+        bookings: [],
+        message: `No reservation found for this number. Tell the guest we couldn't find their reservation and ask them to call ${RESTAURANT.info.phone}.`,
+      };
+
+      // Guest named a date: show what's on that date (any status)
+      if (isValidDateString(date)) {
+        const onDate = mine.filter((b) => b.date === date).map(describe);
+        return onDate.length ? { status: "found_on_date", bookings: onDate } : NOT_FOUND;
+      }
+
+      const window = (from: number, to: number) => (b: Booking) => b.date >= addDays(today, from) && b.date <= addDays(today, to);
+      // 1. Open (confirmed) bookings from today onward
+      const upcoming = mine.filter((b) => b.status === "confirmed" && b.date >= today);
+      if (upcoming.length) return { status: "found_upcoming", bookings: upcoming.map(describe) };
+      // 2. Recently cancelled (dates in the last 7 days … next 7 days)
+      const cancelled = mine.filter((b) => b.status === "cancelled" && window(-7, 7)(b));
+      if (cancelled.length) {
+        return {
+          status: "only_cancelled",
+          bookings: cancelled.map(describe),
+          message: "These bookings are ALREADY CANCELLED. Tell the guest clearly. Do not suggest their phone number is wrong.",
+        };
+      }
+      // 3. Confirmed bookings in the past 7 days (guest may have forgotten the date)
+      const past = mine.filter((b) => b.status === "confirmed" && window(-7, -1)(b));
+      if (past.length) {
+        return { status: "only_past", bookings: past.map(describe), message: "This booking date has already passed. Tell the guest the date it was for." };
+      }
+      return NOT_FOUND;
     }
 
     case "cancel_booking": {
       const { ref, phone } = input;
+      const guard = ownPhoneError(phone, ctx);
+      if (guard) return guard;
       const b = ctx.bookings.find((x) => x.ref.toUpperCase() === String(ref ?? "").trim().toUpperCase());
-      if (!b || !samePhone(b.phone, String(phone))) return { error: "No booking found with that reference and phone number." };
-      if (b.status === "cancelled") return { error: "That booking is already cancelled." };
+      if (!b || !samePhone(b.phone, String(phone))) {
+        return { error: "not_found", message: `No booking with that reference for this number. Ask them to double-check the reference, or call ${RESTAURANT.info.phone}.` };
+      }
+      if (b.status === "cancelled") {
+        return { error: "already_cancelled", message: "This booking is already cancelled. Tell the guest clearly.", booking: describe(b) };
+      }
       if (ctx.store) {
         const saved = await ctx.store.cancel(b.id);
         if (!saved) return { error: "That booking is already cancelled." };
